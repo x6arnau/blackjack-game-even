@@ -1,67 +1,53 @@
-import { OsEventTypeList, type EvenHubEvent, waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
+// Glasses HUD bootstrap: waits for the bridge, then wires HudSession + InputMapper + the game
+// controller to the shared GameStore. The first render is the typed BOOT text (never a black
+// screen). Without a bridge (plain browser) the app runs web-only: the phone UI still works.
+import { waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
+import { devParams, gameStore } from './app-store';
+import { ImageHealth } from './glasses/image-health';
+import { InputMapper } from './glasses/input';
+import { wlog, wwarn } from './glasses/log';
 import { HudSession } from './glasses/session';
-import type { HudViewState } from './glasses/types';
-import {
-  createInitialHudState,
-  setHudReady,
-  toHudRenderState,
-  touchHudClock,
-} from './glasses/view';
+import { GameController } from './runtime/controller';
 
-let state: HudViewState = createInitialHudState();
-let bridgeRef: Awaited<ReturnType<typeof waitForEvenAppBridge>> | null = null;
-let session: HudSession | null = null;
-
-function resolveEventType(event: EvenHubEvent) {
-  const item = event.textEvent ?? event.listEvent ?? event.sysEvent;
-  // Audio-only and menu payloads carry no gesture; don't treat them as clicks.
-  return item ? item.eventType : ('none' as const);
-}
-
-async function render(): Promise<void> {
-  if (!session) return;
-  await session.render(toHudRenderState(state));
-}
-
-async function handleEvent(event: EvenHubEvent): Promise<void> {
-  if (!bridgeRef) return;
-  const type = resolveEventType(event);
-
-  // Double tap → shut down the HUD page (returns user to the Even app menu).
-  if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
-    await bridgeRef.shutDownPageContainer(1);
+async function main(): Promise<void> {
+  let bridge: Awaited<ReturnType<typeof waitForEvenAppBridge>>;
+  try {
+    bridge = await waitForEvenAppBridge();
+  } catch (error) {
+    wwarn('bridge unavailable, running in web-only mode', error);
     return;
   }
 
-  // Single click / undefined (CLICK_EVENT === 0 sometimes arrives as undefined).
-  if (type === OsEventTypeList.CLICK_EVENT || type === undefined) {
-    state = touchHudClock(state);
-    await render();
-  }
+  let controller: GameController | null = null;
+  const health = new ImageHealth({
+    log: wlog,
+    onChange: (healthy) => {
+      wlog(`image health changed healthy=${healthy ? 1 : 0}`);
+      controller?.refresh();
+    },
+  });
+  const session = new HudSession(bridge, { health });
+  const input = new InputMapper();
+  controller = new GameController({
+    store: gameStore,
+    session,
+    bridge,
+    health,
+    boot: devParams.boot,
+    navigatorLanguage: typeof navigator !== 'undefined' ? navigator.language : undefined,
+    log: wlog,
+  });
+
+  bridge.onEvenHubEvent((event) => {
+    try {
+      controller?.handle(input.map(event));
+    } catch (error) {
+      wwarn('event handling failed', error);
+    }
+  });
+
+  controller.start();
+  wlog('ready');
 }
 
-async function boot(): Promise<void> {
-  try {
-    console.log('[GlassesMain] waiting for Even bridge...');
-    bridgeRef = await waitForEvenAppBridge();
-    console.log('[GlassesMain] bridge acquired');
-
-    session = new HudSession(bridgeRef);
-    bridgeRef.onEvenHubEvent((event) => {
-      void handleEvent(event);
-    });
-
-    state = setHudReady(state, 'Hello from Wasteland 21');
-    await render();
-
-    // Tick once a minute to keep any time-sensitive content fresh.
-    window.setInterval(() => {
-      state = touchHudClock(state);
-      void render();
-    }, 60_000);
-  } catch (error) {
-    console.warn('[GlassesMain] bridge unavailable — running in web-only mode', error);
-  }
-}
-
-void boot();
+void main();
