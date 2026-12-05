@@ -13,3 +13,6 @@ dist/
 Thumbs.db
 # Logs
 *.log
+
+# HUD test output
+tests/hud/out/
