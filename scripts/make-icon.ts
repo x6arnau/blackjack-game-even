@@ -2,24 +2,25 @@
 // PNG, exactly 24×24, every pixel fully transparent or opaque #F4F4F4 (1-bit, no anti-aliasing),
 // lit pixels in complete 2×2 blocks (2 px thinnest stroke). Drawn on a 12×12 grid, scaled ×2.
 // The glyph is DEALTRON, the robot croupier: antenna, dealer eyeshade, square eyes, grille mouth.
+// It keeps a 2-px (one grid cell) margin on every side, as the Even design guidelines ask.
 // Adapted from apps/routex/scripts/make-icon.ts (MIT, same author).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
 export const ICON_GRID = [
-  '......#.....',
-  '......#.....',
+  '............',
+  '.....##.....',
   '..########..',
   '.##########.',
-  '.#........#.',
-  '##.##..##.##',
-  '##.##..##.##',
+  '.#.##..##.#.',
+  '.#.##..##.#.',
   '.#........#.',
   '.#..####..#.',
   '.#........#.',
   '.##########.',
   '...##..##...',
+  '............',
 ];
 
 const SIZE = 24;

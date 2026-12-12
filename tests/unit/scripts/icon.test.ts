@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
+import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { checkIcon, makeIcon } from '../../../scripts/make-icon';
 
@@ -29,6 +30,16 @@ describe('store icon', () => {
       for (let x = 0; x < 24; x++) {
         const px = Array.from(raw.subarray(y * stride + 1 + x * 4, y * stride + 5 + x * 4)).join(',');
         expect(['244,244,244,255', '0,0,0,0'], `pixel ${x},${y}`).toContain(px);
+      }
+    }
+  });
+
+  it('keeps the 2-px padding of the Even design guidelines (nothing lit on the outer 2 px)', () => {
+    const png = PNG.sync.read(readFileSync('public/icon.png'));
+    for (let y = 0; y < 24; y++) {
+      for (let x = 0; x < 24; x++) {
+        if (x >= 2 && x < 22 && y >= 2 && y < 22) continue;
+        expect(png.data[(y * 24 + x) * 4 + 3], `pixel ${x},${y}`).toBe(0);
       }
     }
   });
