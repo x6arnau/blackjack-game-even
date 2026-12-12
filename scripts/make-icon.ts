@@ -34,7 +34,9 @@ export function makeIcon(grid: readonly string[] = ICON_GRID): Buffer {
       png.data.set(LIT, (y * SIZE + x) * 4);
     }
   }
-  return PNG.sync.write(png);
+  // Filter type 0 (None) on every row: the Even Hub portal's icon check reads the raw rows and
+  // rejects adaptively filtered PNGs (Sub / Up / Paeth), even though they decode to the same pixels.
+  return PNG.sync.write(png, { filterType: 0, deflateLevel: 9 });
 }
 
 /** Problems with `buf` as an Even Hub icon (empty = valid). */
