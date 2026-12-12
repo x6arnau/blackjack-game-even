@@ -6,6 +6,39 @@ Your cards are pixel art right in the HUD. DEALTRON, a robot croupier, deals the
 
 > 🇪🇸 Juego de Blackjack para las gafas Even Realities G2 con estética de terminal retro post-apocalíptica. Interfaz de las gafas y del móvil en **inglés y español**.
 
+## Install / Instalar
+
+<table>
+<tr>
+<td align="center" width="50%">
+<img src="docs/qr/github-pages.png" alt="QR code: https://x6arnau.github.io/blackjack-game-even/" width="220"><br>
+<b>Play now · Jugar ya</b><br>
+<a href="https://x6arnau.github.io/blackjack-game-even/">https://x6arnau.github.io/blackjack-game-even/</a>
+</td>
+<td align="center" width="50%">
+<!-- evenhub:start -->
+<b>Even Hub</b><br>
+<i>Coming soon · Próximamente</i><br>
+The store listing QR goes here once the app is published.
+<!-- evenhub:end -->
+</td>
+</tr>
+</table>
+
+**Play now (EN):**
+1. Pair your G2 glasses with the Even Realities app.
+2. In the Even app, turn on **Developer Mode** and tap **Scan QR**.
+3. Scan the code on the left. The game opens on your glasses.
+
+This loads the hosted web build, the latest release published from `master`. It is meant for trying the game: like any QR-loaded app, it stops when the phone locks. For a regular install, use Even Hub once the app is listed there.
+
+**Jugar ya (ES):**
+1. Empareja tus gafas G2 con la app Even Realities.
+2. En la app Even, activa el **modo desarrollador** y pulsa **Scan QR**.
+3. Escanea el código de la izquierda. El juego se abre en tus gafas.
+
+Carga la versión web alojada, la última publicada desde `master`. Sirve para probar el juego: como toda app cargada por QR, se detiene al bloquear el móvil. Para una instalación normal, usa Even Hub cuando la app esté publicada.
+
 ## Screens
 
 Captured from the Even Hub simulator with `npm run screens`. Real glasses use a different font and grey levels.
@@ -35,7 +68,7 @@ Captured from the Even Hub simulator with `npm run screens`. Real glasses use a 
 - **Full casino rules.** You can hit, stand, double, split (up to 4 hands), take insurance, take even money and surrender late.
   - The dealer stands on soft 17 and peeks for blackjack.
   - Blackjack pays 3:2. The shoe holds 6 decks and is reshuffled at the cut card (75 %).
-- **Cards drawn on the HUD.** Each card is original pixel art rendered as an image. The dealer reveals the hole card and then each draw, one step at a time. Text updates right away, so the game never waits on an image.
+- **Cards dealt like at a real table.** Each hand is a diagonal cascade of original pixel-art cards: every new card lands lower and to the right, so you can always read the corner index of every card. The dealer's column is on the left, yours on the right. The dealer reveals the hole card and then each draw, one step at a time. Text updates right away, so the game never waits on an image.
 - **DEALTRON.** The mascot shows one of 6 expressions after each round: smug, dizzy, sweating, asleep and so on. It also makes dark-humour remarks, 8 per situation, in both languages.
 - **Caps bankroll.** It is saved between sessions. You change your bet by swiping. When you run out, you can scavenge a free refill of 1,000 caps.
 - **XP, levels and 12 perks.** You unlock perks with pixel-art badges, such as PACK MULE for winning with 5 cards. Perks are cosmetic: they never change the rules or the odds.
@@ -117,6 +150,8 @@ npm run pack        # typecheck + build + evenhub pack → blackjack-game.ehpk (
 evenhub create blackjack-game.ehpk --name "Wasteland 21" --tagline "Blackjack at the end of the world" --icon public/icon.png
 evenhub upload blackjack-game.ehpk -m "…"   # later versions
 ```
+
+**Web build and install QR.** Every push to `master` runs `.github/workflows/deploy.yml`: typecheck, unit tests, build, then publish to GitHub Pages at <https://x6arnau.github.io/blackjack-game-even/>. `npm run make:qr` regenerates the QR in `docs/qr/github-pages.png`. Once the app is listed on Even Hub, run `npm run make:qr -- --evenhub <listing-url>` and put `docs/qr/even-hub.png` in the README's `evenhub` block.
 
 The app uses no permissions (`permissions: []`): it runs fully offline. Before submitting, test a beta build on real glasses:
 
