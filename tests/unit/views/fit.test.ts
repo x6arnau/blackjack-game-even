@@ -17,7 +17,7 @@ describe('views fit their containers', () => {
     const screens = new Set(composed.map((c) => c.state.screen));
     expect([...screens].sort()).toEqual(['boot', 'info', 'menu', 'perks', 'table']);
     const layouts = new Set(composed.map((c) => c.state.layout.key));
-    expect([...layouts].sort()).toEqual(['boot', 'info', 'menu', 'perks', 'split', 'split.text', 'split2', 'table', 'table.text']);
+    expect([...layouts].sort()).toEqual(['boot', 'info', 'menu', 'perks', 'split', 'split.text', 'table', 'table.text']);
     const variants = new Set(composed.filter((c) => c.state.screen === 'table').map((c) => c.state.variant));
     expect([...variants].sort()).toEqual(['betting', 'broke', 'dealer', 'insurance', 'player', 'result']);
   });

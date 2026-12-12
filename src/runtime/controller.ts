@@ -728,7 +728,7 @@ export class GameController {
     let textOnly = this.isTextOnly();
     if (textOnly && this.ui.screen === 'table' && !this.pacer.active && this.health?.maybeProbe(true)) textOnly = false;
     const game = this.store.getSnapshot();
-    // Animated message line: every table layout that has one (TABLE, SPLIT2, TABLE_TEXT).
+    // Animated message line: every table layout that has one (TABLE, SPLIT, both text-only).
     if (this.ui.screen === 'table' && hasMessageLine(tableLayout(game, textOnly))) {
       const msg = tableMessage({ ...this.viewInput(textOnly), ui: { ...this.ui, msgFx: null } });
       if (msg.text !== this.msgText) {

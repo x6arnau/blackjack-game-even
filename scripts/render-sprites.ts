@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { GreyRaster } from '../src/glasses/raster/grey-raster';
-import { renderHandRow, renderSplitImage, type SpriteCard } from '../src/glasses/raster/card-sprites';
+import { renderCascade, renderSplitColumns, type SpriteCard } from '../src/glasses/raster/card-sprites';
 import { EXPRESSIONS, renderDealtron } from '../src/glasses/raster/dealtron';
 import { renderLogo } from '../src/glasses/raster/logo';
 import { PERK_ART_IDS, renderPerkArt } from '../src/glasses/raster/perk-art';
@@ -38,29 +38,27 @@ for (const e of EXPRESSIONS) save(`bot-${e}`, renderDealtron(e));
 for (const id of PERK_ART_IDS) save(`perk-${id}`, renderPerkArt(id, true));
 save('perk-locked', renderPerkArt('lucky_streak', false));
 
-save('row-dealer-hole', renderHandRow([c('K', 'S'), null]));
-save('row-dealer-19', renderHandRow([c('K', 'S'), c('9', 'D'), null].slice(0, 2)));
-save('row-player-soft18', renderHandRow([c('A', 'H'), c('7', 'D')]));
-save('row-player-5', renderHandRow([c('2', 'C'), c('3', 'H'), c('10', 'D'), c('4', 'S'), c('2', 'D')]));
-save('row-player-bj', renderHandRow([c('A', 'S'), c('K', 'H')]));
-save('row-player-q-j', renderHandRow([c('Q', 'H'), c('J', 'C')]));
-save('row-compact-14', renderHandRow(Array.from({ length: 14 }, (_, i) => c((['A', '2', '3', '4'] as const)[i % 4], (['S', 'H', 'D', 'C'] as const)[i % 4]))));
-save('row-empty', renderHandRow([]));
-save('row-dealer-ace-hole', renderHandRow([c('A', 'C'), null]));
-save('row-dealer-17', renderHandRow([c('K', 'S'), c('7', 'C')]));
-save('row-dealer-bust', renderHandRow([c('6', 'D'), c('10', 'C'), c('9', 'H')]));
-save('row-player-20', renderHandRow([c('Q', 'H'), c('K', 'C')]));
+save('cascade-dealer-hole', renderCascade([c('K', 'S'), null]));
+save('cascade-dealer-ace-hole', renderCascade([c('A', 'C'), null]));
+save('cascade-dealer-bust', renderCascade([c('6', 'D'), c('10', 'C'), c('K', 'H')]));
+save('cascade-player-soft18', renderCascade([c('A', 'H'), c('7', 'D')]));
+save('cascade-player-bj', renderCascade([c('A', 'S'), c('K', 'H')]));
+save('cascade-player-qj', renderCascade([c('Q', 'H'), c('J', 'C')]));
+save('cascade-player-5', renderCascade([c('2', 'C'), c('3', 'H'), c('10', 'D'), c('4', 'S'), c('2', 'D')]));
+save('cascade-player-8', renderCascade([c('A', 'C'), c('2', 'H'), c('A', 'D'), c('3', 'S'), c('2', 'D'), c('A', 'H'), c('2', 'S'), c('4', 'C')]));
+save('cascade-empty', renderCascade([]));
+save('cascade-dealer-header', renderCascade([c('10', 'C'), null], { dealerValue: '10' }));
 save(
   'split-a',
-  renderSplitImage([
-    { cards: [c('8', 'S'), c('J', 'H')], label: '1', active: true, dim: 1 },
-    { cards: [c('8', 'D'), c('5', 'S')], label: '3', active: false, dim: 0.5 },
+  renderSplitColumns([
+    { cards: [c('8', 'S'), c('J', 'H')], label: '1', active: true, dim: 1, value: '18', bet: 10 },
+    { cards: [c('8', 'D'), c('5', 'S'), c('6', 'C')], label: '2', active: false, dim: 0.3, value: '19', bet: 20, doubled: true },
   ]),
 );
 save(
   'split-b',
-  renderSplitImage([
-    { cards: [c('8', 'C'), c('3', 'H')], label: '2', active: false, dim: 0.5 },
+  renderSplitColumns([
+    { cards: [c('8', 'C'), c('3', 'H')], label: '3', active: false, dim: 1, value: '+10', bet: 10 },
     null,
   ]),
 );

@@ -1,7 +1,7 @@
 // Page budget for every layout (SDK page rules): container counts, one capture container,
 // z-order, canvas bounds, image sizes, border/padding ranges, no image over text, text over text
-// only as a panel overlay, the shared left text edge, name lengths, line capacity of each text box,
-// and the SDK's own validator on a filled page.
+// only as a panel overlay, the shared left text edge, the two-column table and split geometry, name
+// lengths, line capacity of each text box, and the SDK's own validator on a filled page.
 import {
   ImageContainerProperty,
   MenuContainerProperty,
@@ -12,8 +12,13 @@ import { describe, expect, it } from 'vitest';
 import {
   ALL_LAYOUTS,
   BORDER_RADIUS,
+  CASCADE_H,
+  CASCADE_W,
+  CASCADE_Y,
   COL_R,
   COL_X,
+  DEALER_TEXT_X,
+  DEALER_X,
   HUD_H,
   HUD_W,
   ID,
@@ -22,12 +27,17 @@ import {
   LAYOUT_MENU,
   LAYOUT_PERKS,
   LAYOUT_SPLIT,
-  LAYOUT_SPLIT2,
   LAYOUT_SPLIT_TEXT,
   LAYOUT_TABLE,
   LAYOUT_TABLE_TEXT,
+  PLAYER_TEXT_X,
+  PLAYER_X,
+  SPLIT_A_X,
+  SPLIT_B_X,
+  SPLIT_W,
   textBox,
 } from '../../../src/glasses/layouts';
+import { CASCADE_H as SPRITE_CASCADE_H, CASCADE_W as SPRITE_CASCADE_W, SPLIT_W as SPRITE_SPLIT_W } from '../../../src/glasses/raster/card-sprites';
 import { menuItems } from '../../../src/glasses/menu';
 import { toSdkPage } from '../../../src/glasses/page';
 import type { HudRenderState, ImageDescriptor, LayoutDescriptor, TextDescriptor } from '../../../src/glasses/types';
@@ -47,14 +57,14 @@ function overlaps(a: Box, b: Box): boolean {
 /** Minimum lines each named text container must hold (27 px lines). */
 const MIN_LINES: Record<string, number> = {
   dlr: 2,
-  plr: 2,
+  plr: 3,
   act: 2,
   cardsD: 2,
   cardsA: 2,
   cardsB: 2,
   hdr: 1,
   msg: 1,
-  bar: 1,
+  bar: 2,
   foot: 1,
   desc: 1,
   hint: 1,
@@ -100,10 +110,10 @@ function filledState(layout: LayoutDescriptor): HudRenderState {
 describe('layout registry', () => {
   it('exports every layout once, with unique keys', () => {
     expect(ALL_LAYOUTS).toEqual([
-      LAYOUT_BOOT, LAYOUT_MENU, LAYOUT_TABLE, LAYOUT_SPLIT2, LAYOUT_SPLIT, LAYOUT_TABLE_TEXT, LAYOUT_SPLIT_TEXT, LAYOUT_INFO, LAYOUT_PERKS,
+      LAYOUT_BOOT, LAYOUT_MENU, LAYOUT_TABLE, LAYOUT_SPLIT, LAYOUT_TABLE_TEXT, LAYOUT_SPLIT_TEXT, LAYOUT_INFO, LAYOUT_PERKS,
     ]);
     const keys = ALL_LAYOUTS.map((l) => l.key);
-    expect(keys).toEqual(['boot', 'menu', 'table', 'split2', 'split', 'table.text', 'split.text', 'info', 'perks']);
+    expect(keys).toEqual(['boot', 'menu', 'table', 'split', 'table.text', 'split.text', 'info', 'perks']);
   });
 
   it('container ids are fixed app-wide and unique', () => {
@@ -116,35 +126,75 @@ describe('layout registry', () => {
     }
   });
 
-  it('TABLE has 8 text + 3 image; SPLIT2 7 + 4; SPLIT 5 + 4; text variants have no images', () => {
+  it('TABLE has 8 text + 3 image; SPLIT (2–4 hands) 5 + 3; text variants have no images', () => {
+    const names = (l: LayoutDescriptor) => l.text.map((t) => t.containerName);
+    const images = (l: LayoutDescriptor) => l.image.map((i) => i.containerName);
     expect([LAYOUT_TABLE.text.length, LAYOUT_TABLE.image.length]).toEqual([8, 3]);
-    expect([LAYOUT_SPLIT2.text.length, LAYOUT_SPLIT2.image.length]).toEqual([7, 4]);
-    expect([LAYOUT_SPLIT.text.length, LAYOUT_SPLIT.image.length]).toEqual([5, 4]);
+    expect([LAYOUT_SPLIT.text.length, LAYOUT_SPLIT.image.length]).toEqual([5, 3]);
+    expect(names(LAYOUT_SPLIT)).toEqual(['evt', 'hdr', 'msg', 'act', 'hint']);
+    expect(images(LAYOUT_SPLIT)).toEqual(['imgD', 'imgA', 'imgB']);
+    expect(images(LAYOUT_TABLE)).toEqual(['imgD', 'imgBot', 'imgA']);
     expect(LAYOUT_TABLE_TEXT.image).toHaveLength(0);
     expect(LAYOUT_SPLIT_TEXT.image).toHaveLength(0);
-    expect(LAYOUT_TABLE_TEXT.text.map((t) => t.containerName)).not.toContain('bar');
+    expect(names(LAYOUT_TABLE_TEXT)).not.toContain('bar');
+    expect(names(LAYOUT_SPLIT_TEXT)).toEqual(['evt', 'hdr', 'cardsD', 'cardsA', 'cardsB', 'msg', 'act', 'hint']);
   });
 
-  it('SPLIT2 keeps TABLE\'s structure: message line, action bar + hint and status bar; hands side by side', () => {
-    const names = (l: LayoutDescriptor) => l.text.map((t) => t.containerName);
-    expect(names(LAYOUT_SPLIT2)).toEqual(names(LAYOUT_TABLE).filter((n) => n !== 'plr'));
-    const img = (name: string) => LAYOUT_SPLIT2.image.find((i) => i.containerName === name);
-    // Inside the panels' 8…568 frame, 8 px apart: hand 2 mirrors hand 1.
-    expect(img('imgA')).toMatchObject({ xPosition: 8, yPosition: 130, width: 276, height: 56 });
-    expect(img('imgB')).toMatchObject({ xPosition: 292, yPosition: 130, width: 276, height: 56 });
-    for (const layout of [LAYOUT_SPLIT2, LAYOUT_SPLIT]) {
+  it('TABLE: two columns, dealer cascade + DEALER text + DEALTRON | player cascade + YOU text + streak / level', () => {
+    const img = (name: string) => LAYOUT_TABLE.image.find((i) => i.containerName === name)!;
+    const txt = (name: string) => LAYOUT_TABLE.text.find((t) => t.containerName === name)!;
+    // The layout's cascade size is the sprite's: an image container must match its PNG.
+    expect([CASCADE_W, CASCADE_H, SPLIT_W]).toEqual([SPRITE_CASCADE_W, SPRITE_CASCADE_H, SPRITE_SPLIT_W]);
+    expect(img('imgD')).toMatchObject({ xPosition: DEALER_X, yPosition: CASCADE_Y, width: CASCADE_W, height: CASCADE_H });
+    expect(img('imgA')).toMatchObject({ xPosition: PLAYER_X, yPosition: CASCADE_Y, width: CASCADE_W, height: CASCADE_H });
+    expect([DEALER_X, CASCADE_Y, PLAYER_X]).toEqual([8, 34, 276]);
+    // Each column's text sits right of its cascade; the dealer column ends before the player cascade.
+    expect(txt('dlr').xPosition).toBe(DEALER_TEXT_X);
+    expect(DEALER_TEXT_X).toBeGreaterThanOrEqual(DEALER_X + CASCADE_W);
+    expect(txt('dlr').xPosition + txt('dlr').width).toBeLessThanOrEqual(PLAYER_X);
+    expect(txt('plr').xPosition).toBe(PLAYER_TEXT_X);
+    expect(PLAYER_TEXT_X).toBeGreaterThanOrEqual(PLAYER_X + CASCADE_W);
+    // DEALTRON under the dealer text, the streak / level block under the player text.
+    expect(img('imgBot').xPosition).toBeGreaterThanOrEqual(DEALER_TEXT_X);
+    expect(img('imgBot').yPosition).toBeGreaterThanOrEqual(txt('dlr').yPosition + txt('dlr').height);
+    expect(img('imgBot').xPosition + img('imgBot').width).toBeLessThanOrEqual(PLAYER_X);
+    expect(inner(txt('bar')).xPosition).toBe(inner(txt('plr')).xPosition);
+    expect(txt('bar').yPosition).toBeGreaterThanOrEqual(txt('plr').yPosition + txt('plr').height);
+    // Message and action panel run full width under both cascades.
+    for (const name of ['msg', 'act']) expect(txt(name).yPosition, name).toBeGreaterThanOrEqual(CASCADE_Y + CASCADE_H);
+    expect(txt('msg').yPosition).toBe(182);
+    expect(txt('act').yPosition).toBe(216);
+    // The text-only table keeps the same columns (cards listed where the cascades were).
+    const t = (name: string) => LAYOUT_TABLE_TEXT.text.find((d) => d.containerName === name)!;
+    expect(t('cardsD').xPosition).toBe(DEALER_X);
+    expect(t('cardsA').xPosition).toBe(PLAYER_X);
+    expect([t('dlr').xPosition, t('plr').xPosition]).toEqual([DEALER_TEXT_X, PLAYER_TEXT_X]);
+  });
+
+  it('SPLIT: the dealer cascade, then hands 1–2 (imgA) and 3–4 (imgB) side by side, inside the 8…568 frame', () => {
+    const img = (name: string) => LAYOUT_SPLIT.image.find((i) => i.containerName === name)!;
+    expect(img('imgD')).toMatchObject({ xPosition: DEALER_X, yPosition: CASCADE_Y, width: CASCADE_W, height: CASCADE_H });
+    expect(img('imgA')).toMatchObject({ xPosition: SPLIT_A_X, yPosition: CASCADE_Y, width: SPLIT_W, height: CASCADE_H });
+    expect(img('imgB')).toMatchObject({ xPosition: SPLIT_B_X, yPosition: CASCADE_Y, width: SPLIT_W, height: CASCADE_H });
+    expect([SPLIT_A_X, SPLIT_B_X, SPLIT_W]).toEqual([112, 342, 226]);
+    for (const layout of [LAYOUT_TABLE, LAYOUT_SPLIT]) {
       for (const i of layout.image) {
         expect(i.xPosition, `${layout.key}.${i.containerName}`).toBeGreaterThanOrEqual(8);
         expect(i.xPosition + i.width, `${layout.key}.${i.containerName}`).toBeLessThanOrEqual(568);
       }
     }
-    // 3–4 hands still get the dim hint line.
-    expect(names(LAYOUT_SPLIT)).toContain('hint');
-    expect(names(LAYOUT_SPLIT_TEXT)).toContain('hint');
+    // The text-only split puts its columns where the images were.
+    const t = (name: string) => LAYOUT_SPLIT_TEXT.text.find((d) => d.containerName === name)!;
+    expect([t('cardsD').xPosition, t('cardsA').xPosition, t('cardsB').xPosition]).toEqual([DEALER_X, SPLIT_A_X, SPLIT_B_X]);
+    expect([t('cardsA').width, t('cardsB').width]).toEqual([SPLIT_W, SPLIT_W]);
+    // Every split page keeps the message line and the dim hint line.
+    for (const layout of [LAYOUT_SPLIT, LAYOUT_SPLIT_TEXT]) {
+      expect(layout.text.map((d) => d.containerName), layout.key).toEqual(expect.arrayContaining(['msg', 'hint']));
+    }
   });
 
   it('every table, split and menu page puts a dim hint overlay on its bordered panel', () => {
-    for (const layout of [LAYOUT_TABLE, LAYOUT_SPLIT2, LAYOUT_SPLIT, LAYOUT_SPLIT_TEXT, LAYOUT_MENU]) {
+    for (const layout of [LAYOUT_TABLE, LAYOUT_SPLIT, LAYOUT_SPLIT_TEXT, LAYOUT_MENU]) {
       const hint = layout.text.find((t) => t.containerName === 'hint')!;
       expect(hint, layout.key).toBeDefined();
       expect(hint.textColor, layout.key).toBe(2);
@@ -254,8 +304,9 @@ describe('page budget', () => {
       });
 
       it('full-width rows start their text at COL_X and end it at COL_R (same left edge everywhere)', () => {
+        // (The streak / level `bar` is a column block under the player text now, not a full-width row.)
         for (const t of texts) {
-          if (!['hdr', 'msg', 'act', 'hint', 'bar', 'foot', 'body'].includes(t.containerName)) continue;
+          if (!['hdr', 'msg', 'act', 'hint', 'foot', 'body'].includes(t.containerName)) continue;
           const box = inner(t);
           expect(box.xPosition, `${layout.key}.${t.containerName}`).toBe(COL_X);
           if (layout === LAYOUT_PERKS && t.containerName === 'body') continue; // the list column
@@ -263,7 +314,7 @@ describe('page budget', () => {
         }
       });
 
-      it('line capacity: 2 lines for dlr/plr/act/cards*, 1 for hdr/msg/bar/foot', () => {
+      it('line capacity: 3 lines for plr, 2 for dlr/act/bar/cards*, 1 for hdr/msg/foot', () => {
         for (const t of texts) {
           if (t.containerName === 'evt') continue;
           const min = MIN_LINES[t.containerName];
@@ -287,26 +338,32 @@ describe('page budget', () => {
     expect(textBox(LAYOUT_BOOT, 'body').lines).toBe(9);
     expect(textBox(LAYOUT_MENU, 'body').lines).toBe(3);
     expect(textBox(LAYOUT_TABLE, 'dlr').lines).toBe(2);
-    expect(textBox(LAYOUT_TABLE, 'plr').lines).toBe(2);
+    expect(textBox(LAYOUT_TABLE, 'plr').lines).toBe(3);
+    expect(textBox(LAYOUT_TABLE, 'bar')).toEqual({ px: 180, lines: 2 });
+    expect(textBox(LAYOUT_TABLE_TEXT, 'plr').lines).toBe(3);
     expect(textBox(LAYOUT_SPLIT, 'act').lines).toBe(2);
-    expect(textBox(LAYOUT_SPLIT2, 'act').lines).toBe(2);
-    expect(textBox(LAYOUT_TABLE_TEXT, 'cardsD').lines).toBe(2);
-    expect(textBox(LAYOUT_TABLE_TEXT, 'cardsA').lines).toBe(2);
-    expect(textBox(LAYOUT_SPLIT_TEXT, 'cardsA').lines).toBe(3);
+    // Text-only columns: one card per line, five lines (a 5-card hand without wrapping).
+    expect(textBox(LAYOUT_TABLE_TEXT, 'cardsD').lines).toBe(5);
+    expect(textBox(LAYOUT_TABLE_TEXT, 'cardsA').lines).toBe(5);
+    expect(textBox(LAYOUT_SPLIT_TEXT, 'cardsD').lines).toBe(5);
+    expect(textBox(LAYOUT_SPLIT_TEXT, 'cardsA').lines).toBe(5);
+    expect(textBox(LAYOUT_SPLIT_TEXT, 'cardsB').lines).toBe(5);
     expect(textBox(LAYOUT_PERKS, 'desc').lines).toBe(3);
   });
 
   it('exact (unclamped) line counts of the 1-line boxes', () => {
     for (const layout of ALL_LAYOUTS) {
-      for (const name of ['hdr', 'msg', 'bar', 'foot', 'hint']) {
+      for (const name of ['hdr', 'msg', 'foot', 'hint']) {
         if (!layout.text.some((t) => t.containerName === name)) continue;
         expect(exactLines(layout, name), `${layout.key}.${name}`).toBe(1);
       }
     }
+    // The streak / level block holds exactly its 2 lines.
+    expect(exactLines(LAYOUT_TABLE, 'bar')).toBe(2);
   });
 
   it('the capacity check sees boxes under 27 px that textBox() clamps to 1 line', () => {
-    // Regression: a bar shrunk to h 28 / pad 1 has 26 px inside — no full line.
+    // Regression: a bar shrunk to h 28 / pad 1 has 26 px inside — not even one full line.
     const shrunk: LayoutDescriptor = {
       ...LAYOUT_TABLE,
       text: LAYOUT_TABLE.text.map((t) => (t.containerName === 'bar' ? { ...t, height: 28, paddingLength: 1 } : t)),

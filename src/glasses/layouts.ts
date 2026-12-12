@@ -9,10 +9,10 @@
 // Left edge: every text row starts at x = 13 and ends at x = 563 (COL_X / COL_R), whatever its
 // border and padding; panels draw their border at x = 8…568.
 import type { ImageDescriptor, LayoutDescriptor, TextColor, TextDescriptor } from './types';
-import { SPLIT_CELL_W } from './raster/card-sprites';
+import { CASCADE_H, CASCADE_W, SPLIT_W } from './raster/card-sprites';
 import { innerWidth, LINE_HEIGHT, linesFor } from './utils';
 
-export { SPLIT_CELL_W };
+export { CASCADE_H, CASCADE_W, SPLIT_W };
 
 export const HUD_W = 576;
 export const HUD_H = 288;
@@ -166,26 +166,36 @@ export const LAYOUT_MENU = zPage('menu', [
 ]);
 
 // ─────────────────────────── TABLE / SPLIT (image cards) ───────────────────────────
+//
+// Two columns, like a real table seen from the player's seat: the dealer's cascade on the left
+// with the DEALER text and DEALTRON beside it, the player's cascade on the right with the YOU
+// text and the streak / level block. Cards cascade diagonally (src/glasses/raster/card-sprites).
+//
+//   hdr ──────────────────────────────────────────────── y 0–30
+//   imgD 100×144 │ dlr        │ imgA 100×144 │ plr          y 30/34–178
+//                │ imgBot     │              │ bar (2 lines)
+//   msg ──────────────────────────────────────────────── y 182–214
+//   act + hint (bordered panel) ───────────────────────── y 216–282
 
-/**
- * Width of the dealer / player card rows on TABLE. Up to 6 cards fan at full size (more overlap
- * further), so the DEALER / YOU column sits right next to the cards instead of across a gap.
- */
-export const TABLE_ROW_W = 164;
-/** Where the DEALER / YOU text column starts (both rows, same x): 8 px after the card rows. */
-export const HAND_COL_X = 8 + TABLE_ROW_W + 8;
+/** Card cascades: top edge and the two columns' x. */
+export const CASCADE_Y = 34;
+export const DEALER_X = 8;
+export const PLAYER_X = 276;
+/** Text column beside each cascade. */
+export const DEALER_TEXT_X = DEALER_X + CASCADE_W + 4;
+export const PLAYER_TEXT_X = PLAYER_X + CASCADE_W + 4;
 
 const HDR_30 = row('hdr', 0, 30, 1, 3);
-const IMG_D = image('imgD', 8, 34, TABLE_ROW_W, 56);
-const IMG_BOT = image('imgBot', 496, 34, 72, 56);
-const DLR = text({ name: 'dlr', x: HAND_COL_X - 4, y: 30, w: 496 - 4 - (HAND_COL_X - 4), h: 62, pad: 4, color: 3 });
-const MSG = row('msg', 94, 34, 3, 4);
-const PLR = text({ name: 'plr', x: HAND_COL_X - 3, y: 128, w: 568 - (HAND_COL_X - 3), h: 60, pad: 3, color: 4 });
-const ACT = text({ name: 'act', x: 8, y: 190, w: 560, h: 66, pad: 4, border: PANEL, color: 4 });
+const IMG_D = image('imgD', DEALER_X, CASCADE_Y, CASCADE_W, CASCADE_H);
+const IMG_A = image('imgA', PLAYER_X, CASCADE_Y, CASCADE_W, CASCADE_H);
+const DLR = text({ name: 'dlr', x: DEALER_TEXT_X, y: 30, w: PLAYER_X - 8 - DEALER_TEXT_X, h: 62, pad: 4, color: 3 });
+const IMG_BOT = image('imgBot', DEALER_TEXT_X + 4, 102, 72, 56);
+const PLR = text({ name: 'plr', x: PLAYER_TEXT_X, y: 30, w: 568 - PLAYER_TEXT_X, h: 92, pad: 4, color: 4 });
+/** Streak / level block under the player text: 2 lines, dim. */
+const BAR = text({ name: 'bar', x: PLAYER_TEXT_X + 4, y: 124, w: 568 - PLAYER_TEXT_X - 8, h: 54, pad: 0, color: 2 });
+const MSG = row('msg', 182, 32, 2, 4);
+const ACT = text({ name: 'act', x: 8, y: 216, w: 560, h: 66, pad: 4, border: PANEL, color: 4 });
 const HINT = overlay(ACT, 1, 'hint', 2);
-const BAR = row('bar', 258, 30, 1, 2);
-const ACT_SPLIT = text({ name: 'act', x: 8, y: 210, w: 560, h: 76, pad: 4, border: PANEL, color: 4 });
-const HINT_SPLIT = overlay(ACT_SPLIT, 1, 'hint', 2);
 
 /** One hand, from the bet to the result without a rebuild (8 text + 3 image). */
 export const LAYOUT_TABLE = zPage('table', [
@@ -194,52 +204,37 @@ export const LAYOUT_TABLE = zPage('table', [
   I(IMG_D),
   T(DLR),
   I(IMG_BOT),
-  T(MSG),
-  I(image('imgA', 8, 130, TABLE_ROW_W, 56)),
+  I(IMG_A),
   T(PLR),
+  T(BAR),
+  T(MSG),
   T(ACT),
   T(HINT),
-  T(BAR),
 ]);
+
+/** Split hands: two 226×144 images of two hand columns each (hands 1–2, 3–4). */
+export const SPLIT_A_X = DEALER_X + CASCADE_W + 4;
+export const SPLIT_B_X = SPLIT_A_X + SPLIT_W + 4;
 
 /**
- * Split hand cells: two columns 8 px apart inside the panels' 8…568 frame, so each cell's marker
- * starts on the shared text column (x = 13 and 297) and hand 2 mirrors hand 1.
+ * 2–4 hands (5 text + 3 image): the dealer's cascade carries its own drawn header (total), each
+ * hand column a header with its number, total and stake. One rebuild at the first split only.
  */
-export const SPLIT_A_X = 8;
-export const SPLIT_B_X = SPLIT_A_X + SPLIT_CELL_W + 8;
-
-/** Two hands: TABLE's structure, the player row split in two 276×56 hands (7 text + 4 image). */
-export const LAYOUT_SPLIT2 = zPage('split2', [
-  T(EVT),
-  T(HDR_30),
-  I(IMG_D),
-  T(DLR),
-  I(IMG_BOT),
-  T(MSG),
-  I(image('imgA', SPLIT_A_X, 130, SPLIT_CELL_W, 56)),
-  I(image('imgB', SPLIT_B_X, 130, SPLIT_CELL_W, 56)),
-  T(ACT),
-  T(HINT),
-  T(BAR),
-]);
-
-/** 3–4 hands: two 276×112 images with 2 cells of 56 px each (5 text + 4 image). */
 export const LAYOUT_SPLIT = zPage('split', [
   T(EVT),
   T(HDR_30),
   I(IMG_D),
-  T(DLR),
-  I(IMG_BOT),
-  I(image('imgA', SPLIT_A_X, 94, SPLIT_CELL_W, 112)),
-  I(image('imgB', SPLIT_B_X, 94, SPLIT_CELL_W, 112)),
-  T(ACT_SPLIT),
-  T(HINT_SPLIT),
+  I(image('imgA', SPLIT_A_X, CASCADE_Y, SPLIT_W, CASCADE_H)),
+  I(image('imgB', SPLIT_B_X, CASCADE_Y, SPLIT_W, CASCADE_H)),
+  T(MSG),
+  T(ACT),
+  T(HINT),
 ]);
 
 // ─────────────────────────── TABLE_T / SPLIT_T (text cards) ───────────────────────────
+// Same columns, cards listed one per line (vertical, like the cascades).
 
-const CARDS_D = text({ name: 'cardsD', x: 9, y: 30, w: HAND_COL_X - 4 - 9 - 2, h: 62, pad: 4, color: 4 });
+const CARDS_D = text({ name: 'cardsD', x: DEALER_X, y: 30, w: CASCADE_W, h: 152, pad: 4, color: 4 });
 
 /** Text-only table (image channel unhealthy). `bar` and `hint` are dropped: 8 text containers max. */
 export const LAYOUT_TABLE_TEXT = zPage('table.text', [
@@ -247,22 +242,22 @@ export const LAYOUT_TABLE_TEXT = zPage('table.text', [
   T(HDR_30),
   T(CARDS_D),
   T(DLR),
-  T(MSG),
-  T(text({ name: 'cardsA', x: 10, y: 128, w: HAND_COL_X - 3 - 10 - 2, h: 60, pad: 3, color: 4 })),
+  T(text({ name: 'cardsA', x: PLAYER_X, y: 30, w: CASCADE_W, h: 152, pad: 4, color: 4 })),
   T(PLR),
+  T(MSG),
   T(ACT),
 ]);
 
-/** Text-only split. */
+/** Text-only split: one line per hand in two columns (8 text). */
 export const LAYOUT_SPLIT_TEXT = zPage('split.text', [
   T(EVT),
   T(HDR_30),
   T(CARDS_D),
-  T(DLR),
-  T(text({ name: 'cardsA', x: 9, y: 94, w: 279, h: 112, pad: 4, color: 4 })),
-  T(text({ name: 'cardsB', x: 292, y: 94, w: 275, h: 112, pad: 4, color: 4 })),
-  T(ACT_SPLIT),
-  T(HINT_SPLIT),
+  T(text({ name: 'cardsA', x: SPLIT_A_X, y: 30, w: SPLIT_W, h: 152, pad: 4, color: 4 })),
+  T(text({ name: 'cardsB', x: SPLIT_B_X, y: 30, w: SPLIT_W, h: 152, pad: 4, color: 4 })),
+  T(MSG),
+  T(ACT),
+  T(HINT),
 ]);
 
 // ─────────────────────────── INFO / PERKS ───────────────────────────
@@ -291,7 +286,6 @@ export const ALL_LAYOUTS: readonly LayoutDescriptor[] = [
   LAYOUT_BOOT,
   LAYOUT_MENU,
   LAYOUT_TABLE,
-  LAYOUT_SPLIT2,
   LAYOUT_SPLIT,
   LAYOUT_TABLE_TEXT,
   LAYOUT_SPLIT_TEXT,

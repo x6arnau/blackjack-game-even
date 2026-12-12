@@ -178,7 +178,7 @@ describe('every gesture gets visible feedback', () => {
     const s = expectFeedback(r, LONG);
     expect(line(s, 'hint')).toMatch(/^6 DECKS · S17/);
     expect(line(s, 'act')).toMatch(/^\[ HIT \]/);
-    expect(s.layout.key).toBe('split2');
+    expect(s.layout.key).toBe('split');
   });
 });
 

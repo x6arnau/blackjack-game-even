@@ -52,7 +52,8 @@ const FONT: Record<string, Bitmap> = {
   Z: ['#####', '....#', '...#.', '..#..', '.#...', '#....', '#####'],
 };
 
-function glyph(ch: string): Bitmap {
+/** The 5×7 bitmap of one character ('?' when the font lacks it). */
+export function glyph(ch: string): Bitmap {
   return FONT[ch] ?? FONT[ch.toUpperCase()] ?? FONT['?'];
 }
 

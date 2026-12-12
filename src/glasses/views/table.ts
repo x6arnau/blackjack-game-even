@@ -1,17 +1,16 @@
-// TABLE (one hand), SPLIT2 (two hands, same structure) and SPLIT (3–4 hands), with text-only
-// fallbacks (TABLE_TEXT / SPLIT_TEXT). One layout per round shape: phases (betting, insurance,
-// player turn, dealer pacing, result, broke) only change texts, so a bet swipe or a phase change
-// never rebuilds the page.
+// TABLE (one hand) and SPLIT (2–4 hands), with text-only fallbacks (TABLE_TEXT / SPLIT_TEXT).
+// One layout per round shape: phases (betting, insurance, player turn, dealer pacing, result,
+// broke) only change texts, so a bet swipe or a phase change never rebuilds the page.
 //
 //   hdr  '[TABLE] STATS  PERKS  HELP  RULES          ┃ CAPS 1,250'
-//   imgD dealer row   dlr 'DEALER\nSHOWS 10'                      imgBot DEALTRON
+//   imgD dealer cascade │ dlr 'DEALER\nSHOWS 10'  │ imgA player cascade │ plr 'YOU · SOFT 18\nBET 50'
+//                       │ imgBot DEALTRON         │                     │ bar 'STREAK ▃▅ ×3\nLVL 4 ██▒▒▒'
 //   msg  '> YOUR MOVE, DRIFTER_'
-//   imgA player row   plr 'YOU · SOFT 18\nBET 50'   (SPLIT2: imgA hand 1 │ imgB hand 2)
 //   act  '[ HIT ]   STAND   DOUBLE'         line 1 ALWAYS shows in [ ] what a tap does (4)
 //   hint '▲▼ CHOOSE · TAP OK · 2×TAP MENU'  overlay on act line 2: hints / rules / hands (2)
-//   bar  'CAPS 1,250 · STREAK ▃▅ ×3 · LVL 4 ██▒▒▒▒              +45 XP'
+//   SPLIT: imgD (dealer total drawn above it) │ imgA hands 1–2 │ imgB hands 3–4, no plr / dlr / bar.
 //
-// Brightness: the card rows sit right next to the DEALER / YOU column (same x for both). While
+// Brightness: each cascade sits right next to its DEALER / YOU text column. While
 // the player decides, the message and the tap target are bright and the hand box is at 3; once
 // the round settles the outcome (plr, 'WIN +10') is bright and the dealer's quip drops to 3 after
 // its flash, so the result is the only bright thing besides the tap target. Banners (level, perk)
@@ -23,24 +22,16 @@ import { insuranceStake, type Outcome } from '../../domain/payout';
 import { isNatural, legalActions, roundReturns, roundStakes, type HandState, type RoundState } from '../../domain/round';
 import { perkText, quipText, t, type Lang } from '../../i18n';
 import { formatRatio, formatSigned } from '../../i18n/format';
-import {
-  LAYOUT_SPLIT,
-  LAYOUT_SPLIT2,
-  LAYOUT_SPLIT_TEXT,
-  LAYOUT_TABLE,
-  LAYOUT_TABLE_TEXT,
-  TABLE_ROW_W,
-  textBox,
-} from '../layouts';
+import { LAYOUT_SPLIT, LAYOUT_SPLIT_TEXT, LAYOUT_TABLE, LAYOUT_TABLE_TEXT, textBox } from '../layouts';
 import type { Expression } from '../raster/dealtron';
-import { botPng, handPng, rowPng, splitPng, type SplitCell, type TableCard } from '../sprites';
+import { botPng, cascadePng, splitColumnsPng, type SplitCell, type TableCard } from '../sprites';
 import type { HudRenderState, LayoutDescriptor, TextColor } from '../types';
-import { fitLine } from '../utils';
+import { fitLine, wrapText } from '../utils';
 import { actionChoices, rulesSummary, selectorLine } from './action-bar';
 import { boxPx, contextMenu, finalize, firstFit, fits, getTextWidth, joinFit, tabHeader } from './common';
 import { rulesInForce } from './info';
 import { statusBar } from './status-bar';
-import { cardsBlock, cardsText } from './text-cards';
+import { cardsColumn, cardsText } from './text-cards';
 import type { MsgFx, ViewInput, ViewUi } from './types';
 
 export type TablePhase = 'betting' | 'broke' | 'insurance' | 'player' | 'dealer' | 'result';
@@ -70,11 +61,11 @@ export function isSplitRound(game: GameState): boolean {
 
 export function tableLayout(game: GameState, textOnly: boolean): LayoutDescriptor {
   const hands = game.round?.hands.length ?? 1;
-  if (hands > 1) return textOnly ? LAYOUT_SPLIT_TEXT : hands === 2 ? LAYOUT_SPLIT2 : LAYOUT_SPLIT;
+  if (hands > 1) return textOnly ? LAYOUT_SPLIT_TEXT : LAYOUT_SPLIT;
   return textOnly ? LAYOUT_TABLE_TEXT : LAYOUT_TABLE;
 }
 
-/** The layout has a message line (TABLE, SPLIT2, TABLE_TEXT): the controller animates it. */
+/** The layout has a message line (every table layout): the controller animates it. */
 export function hasMessageLine(layout: LayoutDescriptor): boolean {
   return layout.text.some((d) => d.containerName === 'msg');
 }
@@ -417,13 +408,16 @@ function splitCell(round: RoundState, i: number, phase: TablePhase): SplitCell {
   };
 }
 
-/** SPLIT (3–4 hands): hands 1 and 3 in imgA, 2 and 4 in imgB. */
-function splitCells(round: RoundState, phase: TablePhase, parity: 0 | 1): (SplitCell | null)[] {
-  const cells: (SplitCell | null)[] = [null, null];
-  round.hands.forEach((_, i) => {
-    if (i % 2 === parity) cells[Math.floor(i / 2)] = splitCell(round, i, phase);
+/** Split columns: hands 1–2 in imgA (group 0), hands 3–4 in imgB (group 1). */
+export function splitGroup(handIndex: number): 0 | 1 {
+  return handIndex < 2 ? 0 : 1;
+}
+
+function splitCells(round: RoundState, phase: TablePhase, group: 0 | 1): (SplitCell | null)[] {
+  return [0, 1].map((k) => {
+    const i = group * 2 + k;
+    return i < round.hands.length ? splitCell(round, i, phase) : null;
   });
-  return cells;
 }
 
 /**
@@ -441,13 +435,19 @@ export function splitHandLine(hand: HandState, index: number, active: boolean, p
   return fitLine(line, px);
 }
 
-function splitTextBlock(round: RoundState, phase: TablePhase, parity: 0 | 1, px: number): string {
+function splitTextBlock(round: RoundState, phase: TablePhase, group: 0 | 1, px: number): string {
   const lines: string[] = [];
   round.hands.forEach((h, i) => {
-    if (i % 2 !== parity) return;
+    if (splitGroup(i) !== group) return;
     lines.push(splitHandLine(h, i, phase === 'player' && i === round.active, px));
   });
   return lines.join('\n') || ' ';
+}
+
+/** The dealer's visible total for the split-mode header ('' before the deal). */
+function dealerHeaderValue(cards: readonly TableCard[]): string {
+  const shown = cards.filter((c): c is number => c !== null);
+  return shown.length ? String(evaluate(shown).total) : '';
 }
 
 // ─────────────────────────── compose ───────────────────────────
@@ -509,44 +509,46 @@ export function composeTable(input: ViewInput): HudRenderState {
     if (!round || !hand) {
       // Betting: the title carries the table limits, line 2 the stepper. Broke: no stepper.
       const rules = effectiveRules(game);
-      const title = firstFit(
-        [`${t(lang, 'plr.betTitle')} · ${t(lang, 'act.limits', { min: rules.minBet, max: rules.maxBet })}`, t(lang, 'plr.betTitle')],
-        px('plr'),
-      );
-      contents.plr = phase === 'broke' ? `${t(lang, 'plr.betTitle')}\n${t(lang, 'plr.betNone')}` : `${title}\n${t(lang, 'plr.betPick', { bet: game.bet })}`;
+      // Narrow column (3 lines): title, stepper, table limits.
+      const limits = firstFit([t(lang, 'act.limits', { min: rules.minBet, max: rules.maxBet })], px('plr'));
+      contents.plr =
+        phase === 'broke'
+          ? `${t(lang, 'plr.betTitle')}\n${t(lang, 'plr.betNone')}`
+          : `${t(lang, 'plr.betTitle')}\n${t(lang, 'plr.betPick', { bet: game.bet })}\n${limits}`;
     } else {
+      // Line 1: who and the hand; lines 2–3: the stake or the outcome (wrapped, never cut).
       const top = t(lang, 'plr.you', { hand: handText(lang, hand, settledView) });
       const bottom = settledView ? resultLine(lang, round) : t(lang, hand.doubled ? 'plr.betDoubled' : 'plr.bet', { bet: hand.bet });
-      contents.plr = `${firstFit([top], px('plr'))}\n${firstFit([bottom, t(lang, 'plr.bet', { bet: hand.bet })], px('plr'))}`;
+      const plrPx = px('plr');
+      const head = fits(top, plrPx) ? [top] : wrapText(top, plrPx, 2);
+      const tail = wrapText(bottom, plrPx, 3 - head.length);
+      contents.plr = [...head, ...tail].join('\n');
     }
     if (textOnly) {
-      const d = textBox(layout, 'cardsD');
       const a = textBox(layout, 'cardsA');
-      contents.cardsD = round ? cardsBlock(dealerCards, d.px, d.lines) : ' ';
-      contents.cardsA = round && hand ? cardsBlock(hand.cards, a.px, a.lines) : ' ';
+      contents.cardsA = round && hand ? cardsColumn(hand.cards, a.px, a.lines) : ' ';
     } else {
-      images.imgA = rowPng(hand ? hand.cards : [], { scanlines: input.scanlines, width: TABLE_ROW_W });
+      images.imgA = cascadePng(hand ? hand.cards : [], { scanlines: input.scanlines });
     }
   } else {
     const r = round as RoundState;
     if (textOnly) {
       contents.cardsA = splitTextBlock(r, phase, 0, px('cardsA'));
       contents.cardsB = splitTextBlock(r, phase, 1, px('cardsB'));
-    } else if (layout === LAYOUT_SPLIT2) {
-      images.imgA = handPng(splitCell(r, 0, phase), input.scanlines);
-      images.imgB = handPng(splitCell(r, 1, phase), input.scanlines);
     } else {
-      images.imgA = splitPng(splitCells(r, phase, 0), input.scanlines);
-      images.imgB = splitPng(splitCells(r, phase, 1), input.scanlines);
+      images.imgA = splitColumnsPng(splitCells(r, phase, 0), input.scanlines);
+      images.imgB = splitColumnsPng(splitCells(r, phase, 1), input.scanlines);
     }
   }
 
   if (textOnly) {
     const d = textBox(layout, 'cardsD');
-    contents.cardsD = round ? cardsBlock(dealerCards, d.px, d.lines) : ' ';
+    contents.cardsD = round ? cardsColumn(dealerCards, d.px, d.lines) : ' ';
   } else {
-    images.imgD = rowPng(dealerCards, { scanlines: input.scanlines, width: TABLE_ROW_W });
-    images.imgBot = botPng(botExpression(input, phase), input.scanlines);
+    // In SPLIT the dealer column has no text beside it: its total is drawn above the cascade.
+    const dealerValue = split ? dealerHeaderValue(dealerCards) : undefined;
+    images.imgD = cascadePng(dealerCards, { scanlines: input.scanlines, dealerValue });
+    if (layout.image.some((i) => i.containerName === 'imgBot')) images.imgBot = botPng(botExpression(input, phase), input.scanlines);
   }
   if (has('bar')) {
     contents.bar = statusBar(bankOf(input, phase), lang, px('bar'), settledView && ui.resultFocus ? ui.banner?.xp : undefined);
@@ -554,7 +556,7 @@ export function composeTable(input: ViewInput): HudRenderState {
 
   let imagePriority: string[];
   if (phase === 'dealer') imagePriority = ['imgD'];
-  else if (split && round) imagePriority = round.active % 2 === 0 ? ['imgA', 'imgB', 'imgD', 'imgBot'] : ['imgB', 'imgA', 'imgD', 'imgBot'];
+  else if (split && round) imagePriority = splitGroup(round.active) === 0 ? ['imgA', 'imgB', 'imgD'] : ['imgB', 'imgA', 'imgD'];
   else imagePriority = ['imgA', 'imgD', 'imgBot'];
 
   return {

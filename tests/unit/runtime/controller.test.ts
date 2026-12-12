@@ -166,14 +166,14 @@ describe('table', () => {
     expect(line(r.session.last, 'act')).toMatch(/^HIT {3}\[ STAND \]/);
   });
 
-  it('a split rebuilds into the SPLIT2 layout once for the whole round, announcing each hand', async () => {
+  it('a split rebuilds into the SPLIT layout once for the whole round, announcing each hand', async () => {
     const r = rig();
     toTable(r);
     r.store.stackNextDeal(cards('8S 9H 8D 7C 3S 2H 5C'));
     r.ctl.handle(CLICK);
     const from = r.session.states.length;
     act(r, 'SPLIT');
-    expect(r.session.last.layout.key).toBe('split2');
+    expect(r.session.last.layout.key).toBe('split');
     expect(line(r.session.last, 'hint')).toMatch(/^▶ HAND 1: 11 │ HAND 2: 8 .*TAP OK/);
     expect(line(r.session.last, 'act')).toMatch(/^\[ HIT \]/);
     await r.timers.advance(MSG_CHUNK_MS * 3);
@@ -190,27 +190,35 @@ describe('table', () => {
     expect(r.session.last.variant).toBe('result');
     expect(line(r.session.last, 'hint')).toMatch(/^HAND 1: [-+]\d+ │ HAND 2: [-+]\d+/);
     const keys = r.session.since(from).map((s) => s.layout.key);
-    const firstSplit = keys.indexOf('split2');
+    const firstSplit = keys.indexOf('split');
     expect(keys.slice(0, firstSplit).every((k) => k === 'table')).toBe(true);
-    expect(new Set(keys.slice(firstSplit))).toEqual(new Set(['split2']));
+    expect(new Set(keys.slice(firstSplit))).toEqual(new Set(['split']));
     // Next deal: back to the one-hand table.
     r.store.stackNextDeal(cards('10S 9H 7D 8C'));
     r.ctl.handle(CLICK);
     expect(r.session.last.layout.key).toBe('table');
   });
 
-  it('a re-split to 3 hands moves to the 112-px SPLIT layout (one more rebuild) and keeps the hint line', () => {
-    const r = rig();
+  it('a re-split to 3 and 4 hands stays on the SPLIT layout (no more rebuilds) and keeps the hint line', () => {
+    const r = rig({ caps: 10_000 });
     toTable(r);
-    r.store.stackNextDeal(cards('8S 9H 8D 7C 8H 2C 3S 2S'));
+    r.store.stackNextDeal(cards('8S 9H 8D 7C 8H 8C 3S 2S'));
     r.ctl.handle(CLICK);
     act(r, 'SPLIT');
-    expect(r.session.last.layout.key).toBe('split2');
+    const split = r.session.last.layout;
+    expect(split.key).toBe('split');
+    const from = r.session.states.length;
     act(r, 'SPLIT');
-    expect(r.session.last.layout.key).toBe('split');
     expect(r.store.getSnapshot().round?.hands).toHaveLength(3);
     expect(line(r.session.last, 'act')).toMatch(/^\[ HIT \]/);
     expect(line(r.session.last, 'hint')).toMatch(/^▶ HAND 1: \d+ │ HAND 2: \d+ │ HAND 3: \d+ .*TAP OK/);
+    // Hand 3 lands in the second split image.
+    expect(r.session.last.images.imgB).not.toEqual(r.session.states[from - 1].images.imgB);
+    act(r, 'SPLIT');
+    expect(r.store.getSnapshot().round?.hands).toHaveLength(4);
+    expect(line(r.session.last, 'hint')).toMatch(/4: \d+.*TAP OK/);
+    // Same layout object on every render since the first split: the session never rebuilds.
+    expect(r.session.since(from).every((s) => s.layout === split)).toBe(true);
   });
 
   it('2×tap at the table goes to MENU (no exit dialog) and CONTINUE resumes the hand', () => {
@@ -253,8 +261,9 @@ describe('table', () => {
     r.ctl.setImageHealthy(false);
     expect(r.session.last.layout.key).toBe('table.text');
     expect(r.session.last.images).toEqual({});
-    expect(r.session.last.textContents.cardsD).toBe('6♥ ▒▒');
-    expect(r.session.last.textContents.cardsA).toBe('K♠ 5◆');
+    // One card per line, like the cascades.
+    expect(r.session.last.textContents.cardsD).toBe('6♥\n▒▒');
+    expect(r.session.last.textContents.cardsA).toBe('K♠\n5◆');
     r.ctl.setImageHealthy(true);
     expect(r.session.last.layout.key).toBe('table');
   });
@@ -415,7 +424,7 @@ describe('insurance, broke and refill', () => {
     expect(line(r.session.last, 'hint')).toBe('DIG. RISE. REPEAT · TAP DEAL');
     await r.timers.advance(MSG_CHUNK_MS * 3);
     expect(line(r.session.last, 'msg')).toBe('> ★ PERK UNLOCKED · SCAVENGER ★');
-    expect(r.session.last.textContents.plr).toBe('BET · MIN 10 · MAX 500\n▼  10  ▲');
+    expect(r.session.last.textContents.plr).toBe('BET\n▼  10  ▲\nMIN 10 · MAX 500');
     // A swipe brings the gesture hints back.
     r.ctl.handle(UP);
     expect(line(r.session.last, 'act')).toMatch(/^\[ DEAL 20 \]/);

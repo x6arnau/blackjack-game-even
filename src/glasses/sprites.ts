@@ -1,9 +1,10 @@
 // Domain cards → raster sprites → PNG bytes, memoized by content. The same key always returns the
 // same `number[]` instance, so re-rendering an unchanged table is cheap and the session's hash
-// dedupe never resends a frame. The cache is a small LRU (rows, split cells, DEALTRON, logo, perks).
+// dedupe never resends a frame. The cache is a small LRU (cascades, split columns, DEALTRON, logo,
+// perks).
 import { rankOf, suitOf, type Card } from '../domain/cards';
 import type { PerkId } from '../domain/progression';
-import { renderHandRow, renderSplitCell, renderSplitImage, ROW_W, type SplitCellArt, type SpriteCard } from './raster/card-sprites';
+import { renderCascade, renderSplitColumns, type SplitCellArt, type SpriteCard } from './raster/card-sprites';
 import { renderDealtron, type Expression } from './raster/dealtron';
 import { renderLogo } from './raster/logo';
 import { renderPerkArt } from './raster/perk-art';
@@ -60,12 +61,17 @@ function cardsKey(cards: readonly TableCard[]): string {
   return cards.map((c) => (c === null ? 'x' : String(c))).join('.');
 }
 
-/** A hand row (288×56 by default; TABLE uses a narrower row). */
-export function rowPng(cards: readonly TableCard[], opts: { dim?: number; scanlines: boolean; width?: number }): number[] {
+/**
+ * One hand as a diagonal cascade (100×144). `dealerValue` (split mode) draws the dealer header
+ * (mini DEALTRON + total) above the cards.
+ */
+export function cascadePng(cards: readonly TableCard[], opts: { dim?: number; scanlines: boolean; dealerValue?: string }): number[] {
   const dim = opts.dim ?? 1;
-  const width = opts.width ?? ROW_W;
-  const key = `row|${cardsKey(cards)}|${dim}|${width}|${opts.scanlines ? 1 : 0}`;
-  return memo(key, () => renderHandRow(cards.map(toSpriteCard), { dim, scanlines: opts.scanlines, width }).toPng());
+  const header = opts.dealerValue === undefined ? '-' : `h${opts.dealerValue}`;
+  const key = `cascade|${cardsKey(cards)}|${dim}|${header}|${opts.scanlines ? 1 : 0}`;
+  return memo(key, () =>
+    renderCascade(cards.map(toSpriteCard), { dim, scanlines: opts.scanlines, dealerValue: opts.dealerValue }).toPng(),
+  );
 }
 
 function cellKey(c: SplitCell): string {
@@ -76,18 +82,13 @@ function cellArt(c: SplitCell): SplitCellArt {
   return { ...c, cards: c.cards.map(toSpriteCard) };
 }
 
-/** One split hand cell, 276×56 (SPLIT2). */
-export function handPng(cell: SplitCell, scanlines: boolean): number[] {
-  return memo(`hand|${cellKey(cell)}|${scanlines ? 1 : 0}`, () => renderSplitCell(cellArt(cell), { scanlines }).toPng());
-}
-
-/** A 276×112 split image: two hand cells (rows 0 and 1); null leaves a row empty. */
-export function splitPng(cells: readonly (SplitCell | null)[], scanlines: boolean): number[] {
+/** A 226×144 split image: two hand columns (header + cascade); null leaves a column empty. */
+export function splitColumnsPng(cells: readonly (SplitCell | null)[], scanlines: boolean): number[] {
   const key = `split|${cells
     .slice(0, 2)
     .map((c) => (c ? cellKey(c) : '-'))
     .join('/')}|${scanlines ? 1 : 0}`;
-  return memo(key, () => renderSplitImage(cells.slice(0, 2).map((c) => (c ? cellArt(c) : null)), scanlines).toPng());
+  return memo(key, () => renderSplitColumns(cells.slice(0, 2).map((c) => (c ? cellArt(c) : null)), scanlines).toPng());
 }
 
 export function botPng(expression: Expression, scanlines: boolean): number[] {

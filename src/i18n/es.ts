@@ -73,7 +73,7 @@ export const es: Record<MessageKey, string> = {
   'res.win': 'GANAS {n}',
   'res.blackjack': 'BLACKJACK {ratio} {n}',
   'res.lose': 'PIERDES {n}',
-  'res.push': 'EMPATE · RECUPERAS LA APUESTA',
+  'res.push': 'EMPATE · APUESTA DEVUELTA',
   'res.even': 'QUEDAS IGUAL',
 
   // ── Mesa: mensaje ──

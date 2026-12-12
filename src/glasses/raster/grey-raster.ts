@@ -141,12 +141,19 @@ export class GreyRaster {
     }
   }
 
-  /** Draws a 1-bit bitmap at (x, y), each lit cell a `scale`×`scale` block. */
-  blit(bitmap: Bitmap, x: number, y: number, level: Level, scale = 1, mode: Mode = 'max'): void {
+  /**
+   * Draws a 1-bit bitmap at (x, y), each lit cell a `scale`×`scale` block. `rotate180` turns it
+   * upside down inside the same box (the mirrored index in a card's bottom corner).
+   */
+  blit(bitmap: Bitmap, x: number, y: number, level: Level, scale = 1, mode: Mode = 'max', rotate180 = false): void {
+    const h = bitmap.length;
     bitmap.forEach((row, gy) => {
-      for (let gx = 0; gx < row.length; gx++) {
+      const w = row.length;
+      for (let gx = 0; gx < w; gx++) {
         if (row[gx] !== '#') continue;
-        this.rect(x + gx * scale, y + gy * scale, scale, scale, level, mode);
+        const cx = rotate180 ? w - 1 - gx : gx;
+        const cy = rotate180 ? h - 1 - gy : gy;
+        this.rect(x + cx * scale, y + cy * scale, scale, scale, level, mode);
       }
     });
   }

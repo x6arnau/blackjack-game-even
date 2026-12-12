@@ -128,7 +128,8 @@ export function fixtures(lang: Lang): Fixture[] {
   const split2 = gameAfter('8S 9H 8D 7C 3S 2H', [DEAL, SPLIT]);
   tableAdd('split2', split2);
   tableAdd('split2:rules', split2, { showRules: true });
-  // Two hands (SPLIT2): the second hand's turn, dealer pacing, result with quip / perk + level.
+  // Two hands (SPLIT, imgB still empty): the second hand's turn, dealer pacing, result with quip /
+  // perk + level.
   tableAdd('split2:h2', gameAfter('8S 9H 8D 7C 3S 2H 10C', [DEAL, SPLIT, STAND]));
   const split2done = gameAfter('8S 9H 8D 7C 3S 2H 10C', [DEAL, SPLIT, STAND, STAND], { bet: 500, caps: 999_000 });
   tableAdd('split2:dealer', split2done, { pacingShown: 3 });
@@ -137,6 +138,8 @@ export function fixtures(lang: Lang): Fixture[] {
   tableAdd('split2:result-limit', split2done, { limitNote: 'min' });
   tableAdd('split4:result-limit', split4done, { limitNote: 'max' });
   tableAdd('split:long', SPLIT_LONG());
+  // Three hands: hand 3 opens the second split column (imgB / cardsB) on the same layout.
+  tableAdd('split3', gameAfter('8S 9H 8D 7C 8H 2C 3S 2S', [DEAL, SPLIT, SPLIT]));
 
   // Gesture feedback: bet-limit notes and a blinking box.
   tableAdd('betting:limit-min', fresh, { limitNote: 'min', flashBox: 'plr' });
@@ -158,6 +161,8 @@ export function fixtures(lang: Lang): Fixture[] {
     surrender: gameAfter('10S 10H 6D 8C', [DEAL, SURRENDER]),
     bust: gameAfter('10S 7H 6D 10C 9S', [DEAL, HIT]),
     fiveCards: gameAfter('2S 10H 3D 8C 2H 2D 10C', [DEAL, HIT, HIT, HIT, STAND], { bet: 500, caps: 999_000 }),
+    // Seven cards: deeper than the text-only card column (5 lines) and a tight cascade.
+    sevenCards: gameAfter('AS 10H 2D 8C AH 2H AC 3C 2C', [DEAL, HIT, HIT, HIT, HIT, HIT, STAND]),
     dealerBj: gameAfter('10S AH 9D KC', [DEAL, INS_NO]),
     doubled: gameAfter('6S 9H 5D 7C 10D', [DEAL, DOUBLE], { bet: 500, caps: 999_000 }),
   };

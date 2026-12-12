@@ -160,7 +160,7 @@ function splitState(): HudRenderState {
     variant: 'split',
     layout: LAYOUT_SPLIT,
     textContents: texts(LAYOUT_SPLIT),
-    images: { imgD: [1, 2, 3], imgBot: [4, 5, 6], imgA: [7], imgB: [8] },
+    images: { imgD: [1, 2, 3], imgA: [7], imgB: [8] },
     menu: MENU,
   };
 }

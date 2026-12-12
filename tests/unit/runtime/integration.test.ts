@@ -1,6 +1,7 @@
 // Controller + the real HudSession over a recording bridge: what actually goes over BLE per
-// gesture (plan "Tests: sesión y controlador"): a bet swipe sends 0 images, the deal 2 rows,
-// a hit 1, a split 1 rebuild and ≤ 3 images, FOREGROUND_ENTER no rebuild, image failures → text.
+// gesture (plan "Tests: sesión y controlador"): a bet swipe sends 0 images, the deal 2 cascades,
+// a hit 1, a split 1 rebuild and 3 images, a re-split no rebuild, FOREGROUND_ENTER no rebuild,
+// image failures → text.
 import {
   ImageRawDataUpdateResult,
   StartUpPageCreateResult,
@@ -123,8 +124,9 @@ describe('controller + HudSession over BLE', () => {
     s.ctl.handle(CLICK); // split
     await s.settle();
     expect(s.bridge.count('rebuild', mark)).toBe(1);
-    // imgD + imgA + imgB (+ DEALTRON, re-sent because a rebuild clears every image).
-    expect(s.bridge.images(mark).filter((n) => n !== 'imgBot').sort()).toEqual(['imgA', 'imgB', 'imgD']);
+    // A rebuild clears every image: imgD (dealer cascade + header) and both split images, the
+    // active hand's first. SPLIT has no DEALTRON.
+    expect(s.bridge.images(mark)).toEqual(['imgA', 'imgB', 'imgD']);
 
     mark = s.bridge.calls.length;
     s.ctl.handle(CLICK); // hit hand 1
@@ -136,6 +138,39 @@ describe('controller + HudSession over BLE', () => {
     s.ctl.handle({ type: 'foregroundEnter' });
     await s.settle();
     expect(s.bridge.calls.length).toBe(mark);
+  });
+
+  it('a re-split to 3 and 4 hands sends the changed split images without a rebuild', async () => {
+    const s = setup();
+    s.ctl.handle(CLICK);
+    await s.settle();
+    s.ctl.handle(UP); // bet 20: room for four hands
+    await s.settle();
+    s.store.stackNextDeal(cards('8S 9H 8D 7C 8H 8C 3S 2S'));
+    s.ctl.handle(CLICK); // deal
+    await s.settle();
+    const split = async () => {
+      for (let i = 0; i < 6 && !/\[ SPLIT \]/.test(s.session.activeState?.textContents.act ?? ''); i++) {
+        s.ctl.handle(DOWN);
+        await s.settle();
+      }
+      const at = s.bridge.calls.length;
+      s.ctl.handle(CLICK);
+      await s.settle();
+      return at;
+    };
+    let mark = await split();
+    expect(s.bridge.count('rebuild', mark)).toBe(1);
+    mark = await split();
+    expect(s.store.getSnapshot().round?.hands).toHaveLength(3);
+    expect(s.bridge.count('rebuild', mark)).toBe(0);
+    // Hand 1 (active, imgA) changed and hand 3 appeared in imgB; the dealer did not change.
+    expect(s.bridge.images(mark)).toEqual(['imgA', 'imgB']);
+    mark = await split();
+    expect(s.store.getSnapshot().round?.hands).toHaveLength(4);
+    expect(s.bridge.count('rebuild', mark)).toBe(0);
+    expect(s.bridge.images(mark)).toEqual(['imgA', 'imgB']);
+    expect(s.session.activeState?.layout.key).toBe('split');
   });
 
   it('a hit on a single hand sends exactly one image', async () => {
