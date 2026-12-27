@@ -76,7 +76,7 @@ export class GameStore {
     this.timer = setTimeout(() => {
       if (this.state.connected && this.game.round?.phase === 'dealer')
         this.commit(reduce(this.game, 'reveal', this.rng));
-    }, 650);
+    }, 450);
   }
 
   connect(connected: boolean) {

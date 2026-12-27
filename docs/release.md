@@ -1,4 +1,4 @@
-# Twenty One · Release 0.1.0
+# Twenty One · Release 0.2.1
 
 Local candidate / Candidato local · 2026-12-27. No portal submission or public deployment. Sin publicar.
 
@@ -53,9 +53,9 @@ Juega al blackjack en español o inglés con gestos en las G2, controles opciona
 
 ## Evidence and outstanding checks
 
-Local run on Windows, 2026-12-27 · Node 22.23.3. TypeScript passed. All 117 unit and phone tests passed, including a 2,000-round accounting check and exit-dialog rebuild recovery. All eight simulator runs passed with the waveguide-tuned bright-on-dark Offsuit HUD (crisp framed cards, larger dark-interior bet counters and 544 px wide bold action pills, tested after real G2 optical feedback) and fixed phone multi-card stacking. The production web build ignored the test balance and card sequence. The CLI reported no warnings. The package check covered the files in `dist/`, the `blackjack-game.ehpk` archive, `public/icon.png`, `docs/store/` artwork and `docs/qr/github-pages.png`.
+Local run on Windows, 2026-12-27 · Node 22.23.3. TypeScript passed. All 117 unit and phone tests passed, including a 2,000-round accounting check, zero-image-swipe verification and exit-dialog rebuild recovery. All eight simulator runs passed with the hybrid low-latency G2 HUD (instant ~60 ms native LVGL text action bar and bet carousel/counters, compact bright-on-dark waveguide-tuned card tiles, fast level-1 PNG encoding, 120 ms initial image pause, 150 ms swipe throttle and 450 ms dealer reveal) and fixed phone multi-card stacking. The production web build ignored the test balance and card sequence. The CLI reported no warnings. The package check covered the files in `dist/`, the `blackjack-game.ehpk` archive, `public/icon.png`, `docs/store/` artwork and `docs/qr/github-pages.png`.
 
-Resultado local · Pasaron las 117 pruebas unitarias y de móvil y los ocho escenarios bilingües del simulador con el HUD optimizado para la óptica real de las G2 (cartas, fichas y botones brillantes sobre cristal oscuro sin halo verde, barra ancha de 544 px y apilado multicarta corregido en móvil). Se verificaron las 18 capturas RGBA de las G2, las 4 capturas móviles, las dos capas de portada (`A♠ K♦`), el icono `24 × 24`, el QR de GitHub Pages y el paquete `blackjack-game.ehpk`.
+Resultado local · Pasaron las 117 pruebas unitarias y de móvil y los ocho escenarios bilingües del simulador con el HUD híbrido de baja latencia para G2 (barra de acciones y selector/contadores de apuesta en texto nativo LVGL a ~60 ms sin envíos de imagen al deslizar, tarjetas compactas brillantes sobre cristal oscuro, PNG `level: 1`, pausa inicial de 120 ms, throttle de 150 ms y turno del crupier a 450 ms). Se verificaron las 18 capturas RGBA de las G2, las 4 capturas móviles, las dos capas de portada (`A♠ K♦`), el icono `24 × 24`, el QR de GitHub Pages y el paquete `blackjack-game.ehpk`.
 
 | Stage | Evidence / Required action |
 | --- | --- |

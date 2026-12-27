@@ -36,23 +36,19 @@ export function tableLayout(split: boolean): LayoutDescriptor {
     list: [],
     text: [
       capture,
-      text(2, 'balance', 10, 8, 128, 66),
-      text(3, 'note', 438, 8, 128, 96),
-      text(4, 'badge', 10, 82, 128, 56),
+      text(2, 'actions', 8, 244, 560, 38),
+      ...(split
+        ? [text(3, 'bet', 16, 92, 266, 32), text(4, 'bet2', 294, 92, 266, 32)]
+        : [text(3, 'bet', 16, 92, 544, 32)]),
+      text(5, 'balance', 10, 6, 128, 30),
+      text(6, 'note', 438, 6, 128, 82),
+      text(7, 'badge', 10, 36, 128, 54),
     ],
     image: [
-      tile(5, 'dealer', 144, 2, 288, 90),
+      tile(8, 'dealer', 144, 2, 288, 86),
       ...(split
-        ? [
-            tile(6, 'first', 16, 92, 266, 140),
-            tile(7, 'second', 294, 92, 266, 140),
-            tile(8, 'buttons', 144, 234, 288, 52),
-          ]
-        : [
-            tile(6, 'first', 144, 92, 288, 140),
-            tile(7, 'buttons', 16, 234, 272, 52),
-            tile(8, 'buttons2', 288, 234, 272, 52),
-          ]),
+        ? [tile(9, 'first', 16, 126, 266, 110), tile(10, 'second', 294, 126, 266, 110)]
+        : [tile(9, 'first', 144, 126, 288, 110)]),
     ],
   };
 }

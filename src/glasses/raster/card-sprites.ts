@@ -58,7 +58,7 @@ export function drawHand(f: Framebuffer, cards: Card[], dealer: boolean, active 
   const step = Math.min(Math.floor(w * 0.72), Math.floor((space - w) / Math.max(count - 1, 1)));
   const width = w + (count - 1) * step;
   const left = Math.round((f.width - width) / 2) - Math.max(0, Math.round((width - f.width + 86) / 2));
-  const top = dealer ? 4 : 45;
+  const top = dealer ? Math.max(2, Math.floor((f.height - h * rows) / 2)) : Math.max(4, Math.floor((f.height - h * rows - 6) / 2));
   values.forEach((c, i) => {
     const row = Math.floor(i / count);
     card(
@@ -75,5 +75,5 @@ export function drawHand(f: Framebuffer, cards: Card[], dealer: boolean, active 
   const total = evaluate(cards).total;
   caption(f, String(total), left + width + 22, top + Math.floor((h * rows) / 2) - 11, level, true);
   if (!dealer && active && f.width < 288)
-    roundRect(f, Math.floor(f.width / 2) - 36, 137, 72, 3, 1, { fill: 15 });
+    roundRect(f, Math.floor(f.width / 2) - 36, f.height - 7, 72, 3, 1, { fill: 15 });
 }

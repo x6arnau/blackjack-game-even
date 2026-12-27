@@ -67,7 +67,7 @@ describe('InputMapper', () => {
     expect(input.map({ ...menu(5), ...sys(undefined) })).toEqual({ type: 'menu', itemID: 5 });
   });
 
-  it('throttles swipes to one per 300 ms', () => {
+  it('throttles swipes to one per 150 ms', () => {
     const { clock, input } = mapper();
     expect(input.map(text(OsEventTypeList.SCROLL_BOTTOM_EVENT))).toEqual({ type: 'down' });
     clock.now += SWIPE_THROTTLE_MS - 1;

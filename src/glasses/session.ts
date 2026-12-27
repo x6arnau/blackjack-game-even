@@ -10,7 +10,7 @@
 //   so a render during a rebuild never re-rebuilds the same page nor diffs into the wrong one.
 // - Same page: textContainerUpgrade only for texts (or text colours) that changed.
 // - Images: latest frame wins per container, FNV-1a dedupe, a generation counter drops frames
-//   queued for an older page, 350 ms pause before the first image after a (re)build, one retry
+//   queued for an older page, 120 ms pause before the first image after a (re)build, one retry
 //   after 120 ms on sendFailed. Health and recovery probes live in image-health.ts: 3 consecutive
 //   failures (or sends slower than 3 s) → imageChannelHealthy = false (text-only layouts); a probe send
 //   that succeeds restores it. `imagePriority` puts named containers first (e.g. the active hand).
@@ -57,7 +57,7 @@ export interface HudSessionOptions {
   setTimer?: (fn: () => void, ms: number) => unknown;
 }
 
-export const FIRST_IMAGE_DELAY_MS = 350;
+export const FIRST_IMAGE_DELAY_MS = 120;
 export const IMAGE_RETRY_MS = 120;
 export { IMAGE_FAILURES_UNHEALTHY } from './image-health';
 /** Send times kept for the adaptive map cadence. */

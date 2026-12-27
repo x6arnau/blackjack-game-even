@@ -268,7 +268,7 @@ describe('HudSession', () => {
     expect(bridge.of('text').map((c) => c.arg.containerName)).toEqual(['msg', 'act']);
   });
 
-  it('sends images after a 350 ms pause, in layout order unless prioritised, deduped by hash', async () => {
+  it('sends images after a 120 ms pause, in layout order unless prioritised, deduped by hash', async () => {
     const { bridge, session, logs } = setup();
     await session.render(bootState());
     await session.render(tableState());

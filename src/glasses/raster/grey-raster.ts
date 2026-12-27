@@ -42,10 +42,15 @@ export function encodeGreyPng(levels: Uint8Array, width: number, height: number)
   const parts = [
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr),
-    chunk('IDAT', zlibSync(raw, { level: 9 })),
+    chunk('IDAT', zlibSync(raw, { level: 1 })),
     chunk('IEND', new Uint8Array(0)),
   ];
-  const out: number[] = [];
-  for (const p of parts) for (const b of p) out.push(b);
+  let total = 0;
+  for (const p of parts) total += p.length;
+  const out = new Array<number>(total);
+  let offset = 0;
+  for (const p of parts) {
+    for (let i = 0; i < p.length; i++) out[offset++] = p[i];
+  }
   return out;
 }

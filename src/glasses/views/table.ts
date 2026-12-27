@@ -1,5 +1,5 @@
-import { Framebuffer, roundRect, textWidth, font8x12, fillCircle } from 'g2-kit/core';
-import { cardLabel, rankOf, suitOf, type Card } from '../../domain/cards';
+import { Framebuffer } from 'g2-kit/core';
+import { cardLabel, makeCard, rankOf, suitOf, type Card } from '../../domain/cards';
 import { evaluate } from '../../domain/hand';
 import { profit } from '../../domain/round';
 import { affordable } from '../../domain/rules';
@@ -7,25 +7,23 @@ import { labels, number, status } from '../../i18n';
 import type { Snapshot } from '../../store/game-store';
 import { fallback, tableLayout } from '../layouts';
 import {
-  drawActionIcon,
-  drawBetChip,
-  drawChevron,
-  drawDownPointer,
   drawSuit,
+  drawUpPointer,
   font,
   grey,
   hasCanvas2d,
   renderCanvasPng,
-  renderCanvasSplitPng,
   rrect,
-  type ActionIcon,
 } from '../raster/canvas-hud';
-import { caption, chip, drawHand } from '../raster/card-sprites';
+import { caption, drawHand } from '../raster/card-sprites';
 import { encodeGreyPng } from '../raster/grey-raster';
 import type { HudRenderState, TextColor } from '../types';
 import { centerLine, fitLine, getTextWidth } from '../utils';
 
 const SPACE_W = getTextWidth(' ') || 5;
+const PAD_LEFT = ' '.repeat(Math.round(getTextWidth('▶ ') / SPACE_W));
+const PAD_RIGHT = ' '.repeat(Math.round(getTextWidth(' ◀') / SPACE_W));
+const ACE_SPADES = makeCard('A', 'S');
 
 function rightAlign(line: string, maxPx: number): string {
   const fitted = fitLine(line, maxPx);
@@ -33,20 +31,12 @@ function rightAlign(line: string, maxPx: number): string {
   return ' '.repeat(Math.floor(pad / SPACE_W)) + fitted;
 }
 
-interface ActionBtn {
-  label: string;
-  icon?: ActionIcon;
-}
-
-function actionItems(s: Snapshot): ActionBtn[] {
+function actionLabels(s: Snapshot): string[] {
   const t = labels(s.lang);
-  if (s.options.includes('deal')) return [{ label: t.deal + '  ' + s.game.bet }];
+  if (s.options.includes('deal')) return [t.deal + ' · ' + s.game.bet];
   return s.options
     .filter((m): m is 'hit' | 'stand' | 'double' | 'split' | 'refill' => typeof m === 'string' && m !== 'reveal')
-    .map((m) => ({
-      label: t[m],
-      icon: m === 'refill' ? undefined : m,
-    }));
+    .map((m) => t[m]);
 }
 
 /**
@@ -98,7 +88,7 @@ function drawOffsuitCard(
     ctx.save();
     rrect(ctx, x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(2, r - 4));
     ctx.clip();
-    ctx.strokeStyle = grey(8);
+    ctx.strokeStyle = grey(active ? 8 : 6);
     ctx.lineWidth = compact ? 1.4 : 1.8;
     const pitch = compact ? 6 : 8;
     for (let d = -h; d < w + h; d += pitch) {
@@ -195,6 +185,7 @@ function drawTotalLabel(
 function drawHandOffsuit(
   ctx: CanvasRenderingContext2D,
   w: number,
+  h: number,
   cards: Card[],
   opts: { dealer: boolean; active: boolean; split: boolean; playerTurn: boolean },
 ): void {
@@ -222,7 +213,7 @@ function drawHandOffsuit(
   const cardsWidth = cardW + (count - 1) * step;
   const groupWidth = cardsWidth + scoreGap + scoreW;
   const left = Math.max(6, Math.round((w - groupWidth) / 2));
-  const top = dealer ? (compact ? 2 : 7) : compact ? 38 : split ? 47 : 42;
+  const top = dealer ? (compact ? 1 : 5) : compact ? 11 : split ? 12 : 11;
 
   values.forEach((c, i) => {
     const row = Math.floor(i / count);
@@ -256,144 +247,10 @@ function drawHandOffsuit(
   if (!dealer && split && playerTurn && active) {
     const barW = Math.min(76, cardsWidth - 4);
     const barX = Math.round(left + (cardsWidth - barW) / 2);
-    rrect(ctx, barX, 133, barW, 3, 1.5);
+    rrect(ctx, barX, h - 9, barW, 3, 1.5);
     ctx.fillStyle = grey(15);
     ctx.fill();
   }
-}
-
-/**
- * High-legibility G2 action bar:
- * - Non-split renders onto a wide 544×52 bar (2 seamless 272×52 tiles) so all 4 Spanish actions
- *   fit at bold 17px text + icon with generous padding.
- * - Split renders onto 288×52 (at most 3 actions) at bold 15.5px text.
- * - Selected button uses a thick glowing 3px border + subtle dark-green fill + bright 15 text
- *   (bright-on-dark avoids waveguide bloom completely).
- */
-function drawButtonsOffsuit(ctx: CanvasRenderingContext2D, w: number, h: number, s: Snapshot): void {
-  const r = s.game.round;
-  const bets = affordable(s.game.balance);
-  const wide = w > 300;
-
-  if (!r) {
-    ctx.font = font(15, 600);
-    ctx.fillStyle = grey(11);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const hint = bets.length
-      ? s.lang === 'es'
-        ? 'Desliza · Toca para repartir'
-        : 'Swipe · Tap to deal'
-      : s.lang === 'es'
-        ? 'Toca para recargar'
-        : 'Tap to refill';
-    ctx.fillText(hint, w / 2, h / 2);
-    return;
-  }
-
-  const items = actionItems(s);
-  if (!items.length) {
-    ctx.font = font(15, 600);
-    ctx.fillStyle = grey(10);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(s.lang === 'es' ? 'Turno del crupier...' : 'Dealer playing...', w / 2, h / 2);
-    return;
-  }
-
-  // Single action (settled Deal · bet or Refill)
-  if (items.length === 1 && !items[0].icon) {
-    const label = items[0].label;
-    const canChangeBet = s.options.includes('deal') && bets.length > 1;
-    ctx.font = font(17, 700);
-    const tw = Math.ceil(ctx.measureText(label).width);
-    const pw = Math.min(230, Math.max(146, tw + 44));
-    const ph = 42;
-    const x = Math.round((w - pw) / 2);
-    const y = Math.round((h - ph) / 2);
-
-    if (canChangeBet) {
-      drawChevron(ctx, x - 18, h / 2, -1, 6, 11);
-      drawChevron(ctx, x + pw + 18, h / 2, 1, 6, 11);
-    }
-
-    rrect(ctx, x, y, pw, ph, ph / 2);
-    ctx.fillStyle = grey(0);
-    ctx.fill();
-    rrect(ctx, x + 1.75, y + 1.75, pw - 3.5, ph - 3.5, ph / 2 - 1.75);
-    ctx.strokeStyle = grey(15);
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
-
-    ctx.fillStyle = grey(15);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, w / 2, h / 2 + 0.5);
-    return;
-  }
-
-  const n = items.length;
-  const showInlineIcon = wide;
-  const labelSize = wide ? 16.5 : n >= 3 ? 15 : 16.5;
-  ctx.font = font(labelSize, 700);
-
-  const gap = wide ? 10 : n >= 3 ? 6 : 12;
-  const btnH = 44;
-  const y = Math.round((h - btnH) / 2);
-  const rad = btnH / 2;
-  const iconSlot = showInlineIcon ? 19 : 0;
-
-  const widths = items.map((item) => {
-    const tw = Math.ceil(ctx.measureText(item.label).width);
-    const extra = showInlineIcon && item.icon ? iconSlot : 0;
-    return wide ? Math.max(106, tw + extra + 28) : Math.max(76, tw + 20);
-  });
-
-  const totalGaps = gap * (n - 1);
-  let totalW = widths.reduce((a, b) => a + b, 0) + totalGaps;
-  if (totalW > w - 4) {
-    const scale = (w - 4 - totalGaps) / (totalW - totalGaps);
-    for (let i = 0; i < widths.length; i++) widths[i] = Math.floor(widths[i] * scale);
-    totalW = widths.reduce((a, b) => a + b, 0) + totalGaps;
-  }
-
-  let x = Math.round((w - totalW) / 2);
-  items.forEach((item, i) => {
-    const bw = widths[i];
-    const selected = i === s.selected;
-
-    rrect(ctx, x, y, bw, btnH, rad);
-    ctx.fillStyle = grey(0);
-    ctx.fill();
-
-    const inset = selected ? 1.75 : 0.7;
-    rrect(ctx, x + inset, y + inset, bw - inset * 2, btnH - inset * 2, rad - inset);
-    ctx.strokeStyle = grey(selected ? 15 : 4);
-    ctx.lineWidth = selected ? 3.4 : 1.1;
-    ctx.stroke();
-
-    const ink = selected ? 15 : 6;
-    ctx.font = font(labelSize, selected ? 700 : 500);
-    const tw = Math.ceil(ctx.measureText(item.label).width);
-    const cy = y + btnH / 2 + 0.5;
-
-    if (showInlineIcon && item.icon) {
-      const contentW = iconSlot + tw;
-      const startX = x + Math.round((bw - contentW) / 2);
-      drawActionIcon(ctx, item.icon, startX + 6, y + btnH / 2, ink);
-      ctx.fillStyle = grey(ink);
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(item.label, startX + iconSlot, cy);
-    } else {
-      ctx.fillStyle = grey(ink);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(item.label, x + bw / 2, cy);
-    }
-
-    x += bw + gap;
-  });
 }
 
 function drawBettingHeaderOffsuit(
@@ -422,74 +279,118 @@ function drawBettingHeaderOffsuit(
   }
 }
 
-function drawBetTrayOffsuit(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  bet: number,
-  bets: number[],
-  lang: 'en' | 'es',
-): void {
+/**
+ * Static Offsuit tabletop graphic below the native bet carousel.
+ * Because it does not depend on the active stake, swiping stakes sends zero image frames (~60 ms).
+ */
+function drawBettingBackdropOffsuit(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  drawUpPointer(ctx, w / 2, 7, 6, 15);
   ctx.save();
-  rrect(ctx, 4.5, 6.5, w - 9, h + 30, 34);
-  ctx.strokeStyle = grey(5);
+  rrect(ctx, 10.5, 18.5, w - 21, h + 30, 32);
+  ctx.strokeStyle = grey(4);
   ctx.lineWidth = 1.4;
   ctx.stroke();
   ctx.restore();
 
-  const cy = bets.length ? 83 : 76;
-  if (!bets.length) {
-    drawBetChip(ctx, '+' + number(1000, lang), w / 2, cy, 'hero');
-    return;
-  }
-
-  drawDownPointer(ctx, w / 2, 22, 6, 15);
-
-  const pos = bets.findIndex((b) => b === bet);
-  const sideOffsets = bets.length > 2 ? [-1, 1] : bets.length === 2 ? [1] : [];
-  for (const delta of sideOffsets) {
-    const val = bets[(pos + delta + bets.length) % bets.length];
-    drawBetChip(ctx, String(val), w / 2 + delta * 92, cy, 'side');
-  }
-
-  drawBetChip(ctx, String(bet), w / 2, cy, 'hero');
+  // Subtle iconic A♠ + striped hole-card fan centered inside the tray
+  drawOffsuitCard(ctx, ACE_SPADES, w / 2 - 19, 67, 48, 66, -4.5, true, true, false, 36, false);
+  drawOffsuitCard(ctx, null, w / 2 + 19, 67, 48, 66, 4.5, true, true, true, 36, false);
 }
 
-// Headless g2-kit Framebuffer fallback (used when Canvas 2D is unavailable, e.g. Node unit tests).
-function drawButtonsFb(f: Framebuffer, s: Snapshot) {
-  const choices = actionItems(s).map((b) => b.label);
-  if (!choices.length) {
-    caption(f, labels(s.lang).dealer + ' ...', Math.floor(f.width / 2), 18, 9);
-    return;
+/**
+ * Instant native LVGL action bar (`textContainerUpgrade`, ~60 ms on G2 hardware).
+ * Uses pixel-matched padding around unselected labels so words stay stationary as `▶ ... ◀` moves.
+ */
+function formatActions(s: Snapshot): { text: string; color: TextColor } {
+  const maxW = 556;
+  const r = s.game.round;
+  const bets = affordable(s.game.balance);
+  const t = labels(s.lang);
+
+  if (!r) {
+    if (!bets.length) return { text: centerLine(`▶ ${t.refill} ◀`, maxW), color: 4 };
+    const hint = s.lang === 'es' ? 'Desliza · Toca para repartir' : 'Swipe · Tap to deal';
+    return { text: centerLine(hint, maxW), color: 3 };
   }
-  const widths = choices.map((c) => textWidth(c, font8x12));
-  const spare = Math.min(76, Math.floor((f.width - 4 - widths.reduce((a, b) => a + b, 0)) / choices.length) - 5);
-  let x = Math.floor((f.width - widths.reduce((a, b) => a + b + spare + 5, 0) + 5) / 2);
-  choices.forEach((label, i) => {
-    const w = widths[i] + spare;
-    const selected = i === s.selected;
-    roundRect(f, x, 8, w, 36, 17, selected ? { fill: 15 } : { stroke: 7, width: 2 });
-    caption(f, label, x + Math.floor(w / 2), 20, selected ? 0 : 12);
-    x += w + 5;
-  });
+
+  if (s.options.includes('deal')) {
+    const btn = `▶ ${t.deal} · ${s.game.bet} ◀`;
+    const line = bets.length > 1 ? `◁   ${btn}   ▷` : btn;
+    return { text: centerLine(line, maxW), color: 4 };
+  }
+
+  const items = actionLabels(s);
+  if (!items.length) {
+    const msg = s.lang === 'es' ? 'Turno del crupier...' : 'Dealer playing...';
+    return { text: centerLine(msg, maxW), color: 2 };
+  }
+
+  if (items.length === 1) return { text: centerLine(`▶ ${items[0]} ◀`, maxW), color: 4 };
+
+  const slots = items.map((label, i) => (i === s.selected ? `▶ ${label} ◀` : `${PAD_LEFT}${label}${PAD_RIGHT}`));
+  let gap = items.length >= 4 ? 3 : items.length === 3 ? 5 : 8;
+  while (gap > 1 && getTextWidth(slots.join(' '.repeat(gap))) > maxW) gap--;
+  return { text: centerLine(slots.join(' '.repeat(gap)), maxW), color: 4 };
 }
 
-function sliceFramebuffer(f: Framebuffer, tileW: number): [number[], number[]] {
-  const left = new Uint8Array(tileW * f.height);
-  const right = new Uint8Array(tileW * f.height);
-  for (let y = 0; y < f.height; y++) {
-    const row = y * f.width;
-    left.set(f.data.subarray(row, row + tileW), y * tileW);
-    right.set(f.data.subarray(row + tileW, row + tileW * 2), y * tileW);
+/** Instant native stake carousel (Betting / Refill) or active single-hand stake (`◎ 10`). */
+function formatBet(s: Snapshot): { text: string; color: TextColor } {
+  const maxW = 540;
+  const { game: g, lang } = s;
+  const r = g.round;
+  const bets = affordable(g.balance);
+
+  if (!r) {
+    if (!bets.length) return { text: centerLine(`▶  +${number(1000, lang)}  ◀`, maxW), color: 4 };
+    const cur = `▶  ${g.bet}  ◀`;
+    if (bets.length === 1) return { text: centerLine(cur, maxW), color: 4 };
+
+    const pos = bets.findIndex((b) => b === g.bet);
+    const curW = getTextWidth(cur);
+    const curStart = Math.floor((maxW - curW) / 2);
+    const gapPx = 40;
+    const gap = ' '.repeat(Math.floor(gapPx / SPACE_W));
+
+    if (bets.length === 2) {
+      const next = String(bets[(pos + 1) % bets.length]);
+      return { text: ' '.repeat(Math.floor(curStart / SPACE_W)) + cur + gap + next, color: 4 };
+    }
+
+    const prev = String(bets[(pos - 1 + bets.length) % bets.length]);
+    const next = String(bets[(pos + 1) % bets.length]);
+    const prevW = getTextWidth(prev);
+    const prevStart = Math.max(0, curStart - gapPx - prevW);
+    const gapL = Math.max(SPACE_W, curStart - prevStart - prevW);
+    return {
+      text:
+        ' '.repeat(Math.floor(prevStart / SPACE_W)) +
+        prev +
+        ' '.repeat(Math.floor(gapL / SPACE_W)) +
+        cur +
+        gap +
+        next,
+      color: 4,
+    };
   }
-  return [encodeGreyPng(left, tileW, f.height), encodeGreyPng(right, tileW, f.height)];
+
+  return { text: centerLine(`◎ ${r.hands[0].stake}`, maxW), color: 4 };
 }
 
-function drawBetChipFb(f: Framebuffer, bet: number) {
-  fillCircle(f, 144, 60, 37, 15);
-  fillCircle(f, 144, 60, 33, 0);
-  fillCircle(f, 144, 60, 31, 15);
-  caption(f, String(bet), 144, 48, 0, true);
+type HandState = NonNullable<Snapshot['game']['round']>['hands'][number];
+
+function formatSplitBet(hand: HandState, active: boolean): { text: string; color: TextColor } {
+  let label = `◎ ${hand.stake}`;
+  if (hand.outcome) {
+    const sym =
+      hand.outcome === 'win' || hand.outcome === 'blackjack'
+        ? `+${hand.stake}`
+        : hand.outcome === 'loss'
+          ? `-${hand.stake}`
+          : '=';
+    label += `  ${sym}`;
+  }
+  const color: TextColor = !active ? 2 : hand.outcome === 'loss' ? 2 : 4;
+  return { text: centerLine(label, 262), color };
 }
 
 function textTable(s: Snapshot): HudRenderState {
@@ -504,7 +405,7 @@ function textTable(s: Snapshot): HudRenderState {
       lines.push((r.phase === 'player' && r.active === i ? '> ' : '') + line(h.cards) + '   (' + h.stake + ')'),
     );
   } else lines.push(t.instructions);
-  const btns = actionItems(s).map((b) => b.label);
+  const btns = actionLabels(s);
   lines.push('', btns.map((a, i) => (i === selected ? '[ ' + a + ' ]' : a)).join('   '));
   return {
     screen: 'table',
@@ -539,7 +440,6 @@ function formatNote(s: Snapshot): { lines: string[]; color: TextColor } {
 // Cache only the latest drawing per slot. The session separately deduplicates BLE sends.
 export function createView() {
   const cache = new Map<string, { key: string; bytes: number[] }>();
-  const splitBarCache = new Map<string, { key: string; pair: [number[], number[]] }>();
   return function render(s: Snapshot, textOnly = false): HudRenderState {
     if (textOnly || !s.connected) return textTable(s);
     const { game: g, lang } = s;
@@ -577,10 +477,10 @@ export function createView() {
 
     paint(
       'dealer',
-      [r?.dealer, r?.phase, bets.length === 0 && !r],
+      [r?.dealer, bets.length === 0 && !r],
       (ctx, w, h) => {
         if (r) {
-          drawHandOffsuit(ctx, w, r.dealer, {
+          drawHandOffsuit(ctx, w, h, r.dealer, {
             dealer: true,
             active: true,
             split: false,
@@ -593,8 +493,8 @@ export function createView() {
       (f) => {
         if (r) drawHand(f, r.dealer, true);
         else {
-          caption(f, 'Twenty One', 144, 18, 15, true);
-          caption(f, bets.length ? t.choose : t.free, 144, 58, 10);
+          caption(f, 'Twenty One', 144, 16, 15, true);
+          caption(f, bets.length ? t.choose : t.free, 144, 54, 10);
         }
       },
     );
@@ -602,29 +502,14 @@ export function createView() {
     if (r) {
       r.hands.forEach((hand, i) => {
         const active = r.phase === 'player' ? r.active === i : !(split && hand.outcome === 'loss');
+        const evalRes = evaluate(hand.cards);
+        const showSoft = r.phase === 'player' && evalRes.soft && evalRes.total < 21;
+        const showBar = split && r.phase === 'player' && active;
         paint(
           i ? 'second' : 'first',
-          [hand, active, r.phase, split],
-          (ctx, w) => {
-            const chipY = 18;
-            drawBetChip(ctx, String(hand.stake), w / 2, chipY, active ? 'table' : 'dim');
-
-            if (hand.outcome && split) {
-              const sym =
-                hand.outcome === 'win' || hand.outcome === 'blackjack'
-                  ? `+${hand.stake}`
-                  : hand.outcome === 'loss'
-                    ? `-${hand.stake}`
-                    : '=';
-              ctx.font = font(15, 700);
-              const chipW = Math.max(34, Math.ceil(ctx.measureText(String(hand.stake)).width) + 18);
-              ctx.fillStyle = grey(hand.outcome === 'loss' ? 8 : 15);
-              ctx.textAlign = 'left';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(sym, w / 2 + Math.ceil(chipW / 2) + 8, chipY + 0.5);
-            }
-
-            drawHandOffsuit(ctx, w, hand.cards, {
+          [hand.cards, active, showSoft, showBar, split],
+          (ctx, w, h) => {
+            drawHandOffsuit(ctx, w, h, hand.cards, {
               dealer: false,
               active,
               split,
@@ -632,89 +517,65 @@ export function createView() {
             });
           },
           (f) => {
-            chip(f, hand.stake, f.width / 2, 21, active);
             drawHand(f, hand.cards, false, active);
-            if (hand.outcome && split)
-              caption(
-                f,
-                hand.outcome === 'win' ? '+' : hand.outcome === 'loss' ? '-' : '=',
-                f.width / 2 + 40,
-                11,
-                15,
-                true,
-              );
           },
         );
       });
     } else {
       paint(
         'first',
-        [g.bet, bets],
-        (ctx, w, h) => {
-          drawBetTrayOffsuit(ctx, w, h, g.bet, bets, lang);
-        },
-        (f) => {
-          if (!bets.length) {
-            caption(f, '+1000', 144, 52, 15, true);
-            return;
-          }
-          const pos = bets.findIndex((b) => b === g.bet);
-          const delta = bets.length > 2 ? [-1, 1] : bets.length === 2 ? [1] : [];
-          for (const i of delta) chip(f, bets[(pos + i + bets.length) % bets.length], 144 + i * 89, 60, false);
-          drawBetChipFb(f, g.bet);
-          caption(f, lang === 'es' ? 'Desliza para elegir' : 'Swipe to choose', 144, 116, 11);
-        },
+        ['idle'],
+        (ctx, w, h) => drawBettingBackdropOffsuit(ctx, w, h),
+        (f) => drawHand(f, [ACE_SPADES], false, true),
       );
     }
 
-    const btnParts = [actionItems(s), s.selected, r?.phase ?? 'bet', bets.length];
-    if (split) {
-      paint(
-        'buttons',
-        btnParts,
-        (ctx, w, h) => drawButtonsOffsuit(ctx, w, h, s),
-        (f) => drawButtonsFb(f, s),
-      );
-    } else {
-      // Wide 544×52 bar split cleanly across two 272×52 tiles for large 17px bold buttons on real G2.
-      const d = layout.image.find((i) => i.containerName === 'buttons')!;
-      const key = JSON.stringify([useCanvas ? 'c2d-w' : 'fb-w', d.width, d.height, lang, ...btnParts]);
-      let item = splitBarCache.get('wide');
-      if (item?.key !== key) {
-        const pair: [number[], number[]] = useCanvas
-          ? renderCanvasSplitPng(d.width, d.height, (ctx, w, h) => drawButtonsOffsuit(ctx, w, h, s))
-          : (() => {
-              const f = new Framebuffer(d.width * 2, d.height);
-              drawButtonsFb(f, s);
-              return sliceFramebuffer(f, d.width);
-            })();
-        item = { key, pair };
-        splitBarCache.set('wide', item);
-      }
-      images.buttons = item.pair[0];
-      images.buttons2 = item.pair[1];
-    }
-
+    const actionsInfo = formatActions(s);
     const noteInfo = formatNote(s);
+    const textContents: Record<string, string> = {
+      actions: actionsInfo.text,
+      balance: number(g.balance, lang),
+      note: noteInfo.lines.map((l) => rightAlign(l, 126)).join('\n'),
+      badge: r?.phase === 'settled' && !bets.length ? fitLine(t.broke, 126) : '',
+    };
+    const textColors: Record<string, TextColor> = {
+      actions: actionsInfo.color,
+      balance: 4,
+      note: noteInfo.color,
+      badge: 3,
+    };
+
+    if (split && r) {
+      const active0 = r.phase === 'player' ? r.active === 0 : r.hands[0].outcome !== 'loss';
+      const active1 = r.phase === 'player' ? r.active === 1 : r.hands[1].outcome !== 'loss';
+      const b0 = formatSplitBet(r.hands[0], active0);
+      const b1 = formatSplitBet(r.hands[1], active1);
+      textContents.bet = b0.text;
+      textContents.bet2 = b1.text;
+      textColors.bet = b0.color;
+      textColors.bet2 = b1.color;
+    } else {
+      const b = formatBet(s);
+      textContents.bet = b.text;
+      textColors.bet = b.color;
+    }
+
+    const imagePriority = split
+      ? r?.phase === 'dealer'
+        ? ['dealer', 'first', 'second']
+        : [r?.active ? 'second' : 'first', r?.active ? 'first' : 'second', 'dealer']
+      : r?.phase === 'dealer'
+        ? ['dealer', 'first']
+        : ['first', 'dealer'];
 
     return {
       screen: 'table',
       variant: r?.phase ?? (bets.length ? 'betting' : 'refill'),
       layout,
       images,
-      imagePriority: split
-        ? ['buttons', r?.active ? 'second' : 'first', 'dealer']
-        : ['buttons', 'buttons2', 'first', 'dealer'],
-      textContents: {
-        balance: number(g.balance, lang),
-        note: noteInfo.lines.map((l) => rightAlign(l, 126)).join('\n'),
-        badge: r?.phase === 'settled' && !bets.length ? fitLine(t.broke, 126) : '',
-      },
-      textColors: {
-        balance: 4,
-        note: noteInfo.color,
-        badge: 3,
-      },
+      imagePriority,
+      textContents,
+      textColors,
     };
   };
 }

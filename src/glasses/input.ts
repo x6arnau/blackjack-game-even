@@ -1,6 +1,6 @@
 // SDK events → HudCommand (copied from routex, MIT). Pure apart from the injected clock.
 // - CLICK_EVENT often arrives as eventType `undefined` (on textEvent, listEvent or sysEvent).
-// - Swipes are throttled to one per 300 ms.
+// - Swipes are throttled to one per 150 ms.
 // - A click within 350 ms after a menu selection is dropped: the tap that closes the OS menu
 //   must not also act on the page.
 // - listEvent carries the highlighted index (absent = 0: protobuf omits default values).
@@ -20,7 +20,7 @@ export type HudCommand =
   | { type: 'systemExit'; abnormal?: boolean }
   | { type: 'none' };
 
-export const SWIPE_THROTTLE_MS = 300;
+export const SWIPE_THROTTLE_MS = 150;
 export const MENU_CLICK_GUARD_MS = 350;
 
 export class InputMapper {
