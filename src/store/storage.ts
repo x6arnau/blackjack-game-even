@@ -4,10 +4,10 @@
 
 /** Registered keys. */
 export const STORAGE_KEYS = {
-  game: 'w21.game',
-  settings: 'w21.settings',
+  game: 'twenty-one.game',
+  settings: 'twenty-one.settings',
   /** Raw copy of an unreadable game save, kept for diagnosis. */
-  corrupt: 'w21.game.corrupt',
+  corrupt: 'twenty-one.game.corrupt',
 } as const;
 
 export type StorageKeyName = keyof typeof STORAGE_KEYS;
@@ -20,7 +20,9 @@ export interface StorageBackend {
 }
 
 /** Map-backed backend (tests, and the fallback when localStorage is unavailable). */
-export function memoryBackend(initial?: Record<string, string>): StorageBackend & { readonly data: Map<string, string> } {
+export function memoryBackend(
+  initial?: Record<string, string>,
+): StorageBackend & { readonly data: Map<string, string> } {
   const data = new Map<string, string>(initial ? Object.entries(initial) : []);
   return {
     data,
@@ -40,7 +42,10 @@ interface WebStorageLike {
 }
 
 /** Wraps any Web Storage–like object so that no call can throw. */
-export function webStorageBackend(storage: WebStorageLike, onError?: (message: string) => void): StorageBackend {
+export function webStorageBackend(
+  storage: WebStorageLike,
+  onError?: (message: string) => void,
+): StorageBackend {
   return {
     get(key) {
       try {
@@ -71,11 +76,20 @@ export function webStorageBackend(storage: WebStorageLike, onError?: (message: s
 /** localStorage when reachable, else an in-memory backend. */
 export function localStorageBackend(onError?: (message: string) => void): StorageBackend {
   try {
-    if (typeof localStorage !== 'undefined' && localStorage !== null) return webStorageBackend(localStorage, onError);
+    if (typeof localStorage !== 'undefined' && localStorage !== null)
+      return webStorageBackend(localStorage, onError);
   } catch {
     // Access can throw (privacy mode): fall through to memory.
   }
-  return memoryBackend();
+  const fallback = memoryBackend();
+  // Keep the game playable but tell the UI that data will not survive a restart.
+  return {
+    ...fallback,
+    set(key, value) {
+      fallback.set(key, value);
+      return false;
+    },
+  };
 }
 
 /** Safe helpers by registered key name (also guard against a user-supplied backend that throws). */

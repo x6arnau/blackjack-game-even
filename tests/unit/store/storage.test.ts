@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { memoryBackend, readKey, removeKey, STORAGE_KEYS, webStorageBackend, writeKey, type StorageBackend } from '../../../src/store/storage';
+import {
+  memoryBackend,
+  readKey,
+  removeKey,
+  STORAGE_KEYS,
+  webStorageBackend,
+  writeKey,
+  type StorageBackend,
+} from '../../../src/store/storage';
 
 describe('storage', () => {
-  it('registers the w21 keys', () => {
-    expect(STORAGE_KEYS).toEqual({ game: 'w21.game', settings: 'w21.settings', corrupt: 'w21.game.corrupt' });
+  it('registers the twenty-one keys', () => {
+    expect(STORAGE_KEYS).toEqual({
+      game: 'twenty-one.game',
+      settings: 'twenty-one.settings',
+      corrupt: 'twenty-one.game.corrupt',
+    });
   });
 
   it('memory backend round-trips', () => {
@@ -15,7 +27,7 @@ describe('storage', () => {
     expect(b.get('a')).toBeNull();
     expect(writeKey(b, 'game', 'x')).toBe(true);
     expect(readKey(b, 'game')).toBe('x');
-    expect(b.data.get('w21.game')).toBe('x');
+    expect(b.data.get('twenty-one.game')).toBe('x');
     removeKey(b, 'game');
     expect(readKey(b, 'game')).toBeNull();
   });

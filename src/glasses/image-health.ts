@@ -7,16 +7,8 @@
 //      └──────────── probe send ok ─────┼──┼──────────────────────────────┘
 //                                       └──┴── probe send failed: wait × 2 (60 s → … → 10 min)
 //
-// A send slower than IMAGE_SLOW_MS counts as a failure (the session decides that). Probes run
-// only where the runtime allows them (a table page with no result banner up), so a probe flicker
-// never hides a message. A probe that never got a result (the page changed first) times out back to
-// unhealthy without doubling the wait. `ignore` (dev `imageHealth=ignore`) never leaves healthy;
-// `forcedOff` (dev `images=off`) is text-only for good, with no probes.
-//
-// `suspect`: an input event after shutDownPageContainer(1) means
-// the exit dialog was cancelled, and the host's image channel is then suspect. Text-only until a
-// probe succeeds; the probe is due at once (the first table frame), and a failed one waits the
-// usual first wait (then doubles).
+// The session also counts very slow sends as failures. While connected, the controller
+// retries images after a cooldown and falls back to native text between attempts.
 
 export const IMAGE_FAILURES_UNHEALTHY = 3;
 export const PROBE_FIRST_MS = 60_000;
@@ -32,7 +24,7 @@ export type ImageHealthState =
 export interface ImageHealthOptions {
   ignore?: boolean;
   forcedOff?: boolean;
-  /** First probe wait (dev `imageProbeS=`); doubles on every failed probe. */
+  /** First probe wait; doubles on every failed probe. */
   firstProbeMs?: number;
   log?: (line: string) => void;
   onChange?: (healthy: boolean) => void;
@@ -141,7 +133,7 @@ export class ImageHealth {
     return true;
   }
 
-  /** Seconds until the next probe (null when none is pending). */
+  /** Milliseconds until the next probe (null when none is pending). */
   probeInMs(now = this.clock()): number | null {
     return this.s.name === 'unhealthy' ? Math.max(0, this.s.nextProbeAt - now) : null;
   }

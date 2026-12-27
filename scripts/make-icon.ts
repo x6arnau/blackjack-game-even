@@ -1,25 +1,26 @@
 // Writes public/icon.png per the Even Hub icon rules (monorepo docs/submission.md#icon-rules):
 // PNG, exactly 24×24, every pixel fully transparent or opaque #F4F4F4 (1-bit, no anti-aliasing),
 // lit pixels in complete 2×2 blocks (2 px thinnest stroke). Drawn on a 12×12 grid, scaled ×2.
-// The glyph is DEALTRON, the robot croupier: antenna, dealer eyeshade, square eyes, grille mouth.
+// Two overlapping cards with a diamond cutout.
+// It keeps a 2-px (one grid cell) margin on every side, as the Even design guidelines ask.
 // Adapted from apps/routex/scripts/make-icon.ts (MIT, same author).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
 export const ICON_GRID = [
-  '......#.....',
-  '......#.....',
-  '..########..',
-  '.##########.',
-  '.#........#.',
-  '##.##..##.##',
-  '##.##..##.##',
-  '.#........#.',
-  '.#..####..#.',
-  '.#........#.',
-  '.##########.',
-  '...##..##...',
+  '............',
+  '.######.....',
+  '.#..........',
+  '.#..#######.',
+  '.#..#.....#.',
+  '.#..#..#..#.',
+  '.#..#.###.#.',
+  '.#..#..#..#.',
+  '.##.#.....#.',
+  '....#.....#.',
+  '....#######.',
+  '............',
 ];
 
 const SIZE = 24;
@@ -34,7 +35,9 @@ export function makeIcon(grid: readonly string[] = ICON_GRID): Buffer {
       png.data.set(LIT, (y * SIZE + x) * 4);
     }
   }
-  return PNG.sync.write(png);
+  // Filter type 0 (None) on every row: the Even Hub portal's icon check reads the raw rows and
+  // rejects adaptively filtered PNGs (Sub / Up / Paeth), even though they decode to the same pixels.
+  return PNG.sync.write(png, { filterType: 0, deflateLevel: 9 });
 }
 
 /** Problems with `buf` as an Even Hub icon (empty = valid). */
@@ -42,7 +45,8 @@ export function checkIcon(buf: Buffer): string[] {
   const errors: string[] = [];
   if (buf.length > 1024 * 1024) errors.push('larger than 1 MB');
   const png = PNG.sync.read(buf);
-  if (png.width !== SIZE || png.height !== SIZE) return [...errors, `${png.width}×${png.height}, expected 24×24`];
+  if (png.width !== SIZE || png.height !== SIZE)
+    return [...errors, `${png.width}×${png.height}, expected 24×24`];
   const lit = (x: number, y: number) => png.data[(y * SIZE + x) * 4 + 3] !== 0;
   let any = false;
   for (let i = 0; i < png.data.length; i += 4) {

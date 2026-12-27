@@ -51,9 +51,9 @@ export interface MenuItem {
 }
 
 export interface HudRenderState {
-  /** Screen id (e.g. `boot`, `menu`, `table`, `info`, `perks`). */
+  /** Screen id (e.g. `table`). */
   screen: string;
-  /** Builder variant (e.g. `insurance`, `dealer`, `stats`). Logged as `screen:variant`. */
+  /** Builder variant (e.g. `betting`, `dealer`, `settled`). Logged as `screen:variant`. */
   variant?: string;
   layout: LayoutDescriptor;
   /** Text by containerName (every text container of the layout). */

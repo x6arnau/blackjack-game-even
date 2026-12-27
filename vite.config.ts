@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type PluginOption } from 'vite';
@@ -8,7 +9,7 @@ const evenHudFullReload = (): PluginOption => ({
   name: 'even-hud-full-reload',
   apply: 'serve',
   handleHotUpdate({ server, file }) {
-    if (file.endsWith('index.html') || /[\/]src[\/]/.test(file)) {
+    if (file.endsWith('index.html') || /[\\/]src[\\/]/.test(file)) {
       server.ws.send({ type: 'full-reload', path: '*' });
       return [];
     }
@@ -16,7 +17,23 @@ const evenHudFullReload = (): PluginOption => ({
 });
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), evenHudFullReload()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    evenHudFullReload(),
+    {
+      // The Vite license report covers JS dependencies only. Include the CSS theme license too.
+      name: 'theme-license',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'even-toolkit-license.txt',
+          source: readFileSync('node_modules/even-toolkit/LICENSE', 'utf8'),
+        });
+      },
+    },
+  ],
   base: './',
   server: {
     host: true,
@@ -27,6 +44,7 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    license: { fileName: 'licenses.md' },
     emptyOutDir: true,
     chunkSizeWarningLimit: 1000,
   },
