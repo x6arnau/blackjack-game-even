@@ -53,9 +53,9 @@ Juega al blackjack en español o inglés con gestos en las G2, controles opciona
 
 ## Evidence and outstanding checks
 
-Local run on Windows, 2026-12-27 · Node 22.23.3. TypeScript passed. All 117 unit and phone tests passed, including a 2,000-round accounting check. All eight simulator runs passed. The production web build ignored the test balance and card sequence. The CLI reported no warnings. The package check covered the files in the build directory, the EHPK header and the CLI metadata. Installation on the host remains pending.
+Local run on Windows, 2026-12-27 · Node 22.23.3. TypeScript passed. All 117 unit and phone tests passed, including a 2,000-round accounting check and exit-dialog rebuild recovery. All eight simulator runs passed with the updated Offsuit-inspired G2 HUD (16-level anti-aliased Canvas 2D renderer with headless g2-kit fallback) and fixed phone multi-card stacking. The production web build ignored the test balance and card sequence. The CLI reported no warnings. The package check covered the files in `dist/`, the `blackjack-game.ehpk` archive, `public/icon.png`, `docs/store/` artwork and `docs/qr/github-pages.png`. Installation on real G2 hardware remains pending.
 
-Resultado local · Pasaron las 117 pruebas unitarias y de móvil y los ocho escenarios del simulador. Se verificaron la transparencia de las 18 capturas de las G2, las dos capas de portada y el icono. Falta validar la instalación del paquete en las G2 reales.
+Resultado local · Pasaron las 117 pruebas unitarias y de móvil y los ocho escenarios bilingües del simulador con la nueva UI de las G2 y la corrección de apilado multicarta en el móvil. Se verificaron las 18 capturas RGBA de las G2, las 4 capturas móviles, las dos capas de portada (`A♠ K♦`), el icono `24 × 24`, el QR de GitHub Pages y el paquete `blackjack-game.ehpk`. Falta validar la instalación en las G2 reales.
 
 | Stage | Evidence / Required action |
 | --- | --- |

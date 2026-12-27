@@ -80,8 +80,10 @@ export class GameController {
         .catch((error) => wwarn('exit request failed', error))
         .finally(() => {
           if (this.stopped) return;
-          // A cancelled dialog may return directly to the phone without a new HUD input.
+          // A cancelled dialog may return directly to the phone without a new HUD input;
+          // invalidate so the next paint rebuilds cleanly if the host tore down the page.
           this.exiting = false;
+          this.session.invalidate();
           if (this.painted !== this.store.getSnapshot().revision) this.refresh();
         });
       return;

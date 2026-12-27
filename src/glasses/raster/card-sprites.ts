@@ -75,5 +75,5 @@ export function drawHand(f: Framebuffer, cards: Card[], dealer: boolean, active 
   const total = evaluate(cards).total;
   caption(f, String(total), left + width + 22, top + Math.floor((h * rows) / 2) - 11, level, true);
   if (!dealer && active && f.width < 288)
-    roundRect(f, Math.floor(f.width / 2) - 36, 140, 72, 3, 1, { fill: 15 });
+    roundRect(f, Math.floor(f.width / 2) - 36, 137, 72, 3, 1, { fill: 15 });
 }

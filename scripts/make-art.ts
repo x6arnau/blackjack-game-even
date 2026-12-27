@@ -30,9 +30,10 @@ function card(x: number, y: number, rotation: number, ace: boolean) {
       const t = (j + 23) * 0.36;
       if (Math.abs(Math.abs(i) - t) <= 4 || (Math.abs(j - 7) <= 3.5 && Math.abs(i) < 12)) return 24;
     } else if (
-      Math.abs(i + 14) <= 4 ||
-      Math.abs(i - 1 - j * 0.75) <= 5 ||
-      (j >= -5 && Math.abs(i - j * 0.72) <= 5)
+      (i >= -16 && i <= 16) &&
+      (Math.abs(i + 11) <= 3.8 ||
+        (j <= 3 && Math.abs(i + 9 + j * 0.92) <= 4.2) ||
+        (j >= -3 && Math.abs(i + 9 - j * 0.92) <= 4.2))
     )
       return 24;
   }

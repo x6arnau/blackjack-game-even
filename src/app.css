@@ -224,14 +224,16 @@ nav button[aria-current] {
 .cards {
   display: flex;
   justify-content: center;
+  isolation: isolate;
   --width: clamp(64px, min(22vw, 11.5dvh), 108px);
-  --over: 0.32;
+  --over: 0.34;
 }
 .dealer .cards,
 .split .cards {
   --width: clamp(49px, min(17vw, 9dvh), 82px);
 }
 .face {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: none;
@@ -247,15 +249,17 @@ nav button[aria-current] {
   box-shadow:
     0 3px 14px #0004,
     0 0 0 1px #1112;
+  /* Identity rotation establishes uniform stacking contexts across all cards so middle cards stay in DOM order. */
+  rotate: 0deg;
 }
-.face:first-child {
-  transform: rotate(-3deg);
+.cards:not(.long) .face:first-child:not(:only-child) {
+  rotate: -3deg;
 }
 .face + .face {
   margin-left: calc(-1 * var(--width) * var(--over));
 }
-.face:last-child {
-  transform: rotate(3deg);
+.cards:not(.long) .face:last-child:not(:only-child) {
+  rotate: 3deg;
 }
 .face b {
   font-weight: 600;
@@ -275,7 +279,7 @@ nav button[aria-current] {
 .cards.many,
 .dealer .many,
 .split .cards:has(.face:nth-child(3)) {
-  --over: 0.4;
+  --over: 0.38;
   --width: min(17vw, 8dvh);
 }
 .split .cards:has(.face:nth-child(3)) {
@@ -295,9 +299,9 @@ nav button[aria-current] {
 .long,
 .split .long {
   display: grid;
-  grid-template-columns: repeat(5, calc(var(--width) * 0.6));
+  grid-template-columns: repeat(5, calc(var(--width) * 0.62));
   row-gap: 4px;
-  padding-right: calc(var(--width) * 0.4);
+  padding-right: calc(var(--width) * 0.38);
 }
 .long .face + .face {
   margin: 0;
