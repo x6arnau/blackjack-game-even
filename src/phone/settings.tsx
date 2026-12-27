@@ -1,128 +1,77 @@
-// SETTINGS tab: language, CRT scanlines, table rules (stored as ruleOverrides; the store applies
-// them through `setRules`, so a hand in progress keeps its rules and they start with the next
-// round) and the resets, each behind a confirmation.
 import { useState } from 'react';
-import { isRoundActive } from '../domain/game';
-import { DEFAULT_RULES, type RulesConfig } from '../domain/rules';
-import type { PhoneKey } from '../i18n/phone';
-import type { Lang } from '../store/settings';
-import { usePhone } from './context';
-import { ConfirmAction, Group, RadioRow, ScreenTitle, SectionTitle, Status, SwitchRow } from './ui';
+import { labels } from '../i18n';
+import type { GameStore, Snapshot } from '../store/game-store';
 
-type LangChoice = 'auto' | Lang;
-const LANGS: readonly LangChoice[] = ['auto', 'en', 'es'];
-const DECKS: readonly number[] = [1, 2, 6, 8];
-
-type BoolRule = 'hitSoft17' | 'lateSurrender' | 'das';
-const BOOL_RULES: ReadonlyArray<{ key: BoolRule; label: PhoneKey; hint: PhoneKey }> = [
-  { key: 'hitSoft17', label: 'settings.hitSoft17', hint: 'settings.hitSoft17Hint' },
-  { key: 'lateSurrender', label: 'settings.lateSurrender', hint: 'settings.lateSurrenderHint' },
-  { key: 'das', label: 'settings.das', hint: 'settings.dasHint' },
-];
-
-export function SettingsScreen() {
-  const { store, state, settings, ruleSettings, t, n } = usePhone();
-  // Result of the last reset, rendered (numbers included) in the current language, since resetAll
-  // or a later language switch may change it. `id` grows on every reset, so repeating the same
-  // reset replaces the status text node and screen readers announce it again.
-  const [done, setDone] = useState<{ key: PhoneKey; caps?: number; id: number } | null>(null);
-  const report = (key: PhoneKey, caps?: number) =>
-    setDone((prev) => ({ key, id: (prev?.id ?? 0) + 1, ...(caps !== undefined ? { caps } : {}) }));
-
-  /** Writes one rule override; a value equal to the default drops the override. */
-  const setRule = <K extends keyof RulesConfig>(key: K, value: RulesConfig[K]) => {
-    const overrides: Partial<RulesConfig> = { ...settings.ruleOverrides };
-    if (value === DEFAULT_RULES[key]) delete overrides[key];
-    else overrides[key] = value;
-    store.updateSettings({ ruleOverrides: overrides });
-  };
-
+export function SettingsScreen({ state, store }: { state: Snapshot; store: GameStore }) {
+  const [confirm, setConfirm] = useState(false);
+  const { game, lang } = state,
+    t = labels(lang),
+    es = lang === 'es';
+  const busy = game.round && game.round.phase !== 'settled';
   return (
-    <div className="px-3 pb-8">
-      <ScreenTitle title={t('settings.title')} />
-
-      <SectionTitle>{t('settings.language')}</SectionTitle>
-      <RadioRow<LangChoice>
-        label={t('settings.language')}
-        testId="language"
-        options={LANGS.map((value) => ({ value, label: t(`settings.lang.${value}`) }))}
-        value={settings.lang ?? 'auto'}
-        onChange={(value) => store.updateSettings({ lang: value === 'auto' ? null : value })}
-      />
-      <p className="mt-1 text-[13px] tracking-[-0.13px] text-text-dim">{t('settings.languageHint')}</p>
-
-      <SectionTitle>{t('settings.display')}</SectionTitle>
-      <Group>
-        <SwitchRow
-          label={t('settings.scanlines')}
-          hint={t('settings.scanlinesHint')}
-          checked={settings.scanlines}
-          onChange={(on) => store.updateSettings({ scanlines: on })}
-        />
-      </Group>
-
-      <SectionTitle>{t('settings.rules')}</SectionTitle>
-      <p className="mb-2 text-[13px] tracking-[-0.13px] text-text-dim">{t('settings.rulesHint')}</p>
-      <Group>
-        {BOOL_RULES.map((rule) => (
-          <SwitchRow key={rule.key} label={t(rule.label)} hint={t(rule.hint)} checked={ruleSettings[rule.key]} onChange={(on) => setRule(rule.key, on)} />
-        ))}
-        <div className="bg-surface px-4 py-3">
-          <p aria-hidden="true" className="mb-2 text-[15px] tracking-[-0.15px] text-text">
-            {t('settings.decks')}
-          </p>
-          <RadioRow<number>
-            label={t('settings.decks')}
-            testId="decks"
-            options={DECKS.map((value) => ({ value, label: String(value) }))}
-            value={ruleSettings.decks}
-            onChange={(value) => setRule('decks', value)}
-          />
+    <section className="details">
+      <h1>{t.settings}</h1>
+      <label>
+        {es ? 'Idioma' : 'Language'}
+        <select value={lang} onChange={(e) => store.language(e.target.value === 'es' ? 'es' : 'en')}>
+          <option value="es">Español</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <details>
+        <summary>{es ? 'Controles' : 'Controls'}</summary>
+        <p>
+          {es
+            ? 'Conecta las G2. Desliza para cambiar la apuesta o la acción y toca para confirmar. El doble toque abre el diálogo de salida. También puedes pulsar los botones de Inicio.'
+            : 'Connect your G2. Swipe to choose a bet or action and tap to confirm. Double tap for the exit dialog. You can also use the Home controls.'}
+        </p>
+        <p>
+          {es
+            ? 'Tras el resultado, toca para repetir la apuesta o desliza para cambiarla. Con menos de 10 fichas puedes recargar 1.000 gratis.'
+            : 'After a round, tap to repeat your bet or swipe to change it. Below 10 chips you can refill 1,000 for free.'}
+        </p>
+      </details>
+      <details>
+        <summary>{es ? 'Reglas' : 'Rules'}</summary>
+        <p>
+          {es
+            ? 'Supera al crupier sin pasar de 21. El as vale 1 u 11. Las figuras valen 10. Se usan seis barajas. El crupier se planta con 17, incluso con un as que vale 11.'
+            : 'Beat the dealer without going over 21. Aces count as 1 or 11. Face cards count as 10. Six decks. The dealer stands on all 17s.'}
+        </p>
+        <p>
+          {es
+            ? 'El blackjack natural paga 3 a 2. Una victoria normal paga 1 a 1 y el empate devuelve la apuesta. Pide otra carta o plántate. Con dos cartas puedes doblar la apuesta y recibir una sola carta.'
+            : 'A natural blackjack pays 3 to 2, a win pays even money and a push returns your stake. Hit to draw or stand to stop. Double on two cards for one final card.'}
+        </p>
+        <p>
+          {es
+            ? 'Divide una pareja del mismo rango una vez con otra apuesta igual. Puedes doblar después de dividir. Los ases divididos reciben una carta cada uno. Un 21 tras dividir cuenta como victoria normal si supera al crupier.'
+            : 'Split equal ranks once for a matching stake. Doubling after splitting is allowed. Split aces get one card each. A winning split 21 pays even money.'}
+        </p>
+      </details>
+      <p>
+        {es
+          ? 'Fichas virtuales sin valor real. La partida, el idioma y las estadísticas se guardan en este dispositivo.'
+          : 'Virtual chips have no cash value. Your game, language and statistics stay on this device.'}
+      </p>
+      {busy ? (
+        <p>{es ? 'Termina la ronda para reiniciar los datos.' : 'Finish the round before resetting.'}</p>
+      ) : confirm ? (
+        <div role="group">
+          <p>{es ? '¿Borrar la partida y las estadísticas?' : 'Erase the game and statistics?'}</p>
+          <button onClick={() => setConfirm(false)}>{es ? 'Cancelar' : 'Cancel'}</button>
+          <button
+            onClick={() => {
+              store.reset();
+              setConfirm(false);
+            }}
+          >
+            {es ? 'Borrar' : 'Erase'}
+          </button>
         </div>
-      </Group>
-      {isRoundActive(state) && state.pendingRules && <Status className="mt-2">{t('settings.rulesPending')}</Status>}
-
-      <SectionTitle>{t('settings.data')}</SectionTitle>
-      <div className="flex flex-col gap-2">
-        <ConfirmAction
-          label={t('settings.resetBankroll')}
-          title={t('settings.resetBankrollTitle')}
-          description={t('settings.resetBankrollBody', { n: n(ruleSettings.startCaps) })}
-          confirmLabel={t('settings.confirm')}
-          cancelLabel={t('settings.cancel')}
-          testId="reset-bankroll"
-          onConfirm={() => {
-            store.dispatch({ type: 'resetBankroll' });
-            report('settings.doneBankroll', store.getSnapshot().caps);
-          }}
-        />
-        <ConfirmAction
-          label={t('settings.resetStats')}
-          title={t('settings.resetStatsTitle')}
-          description={t('settings.resetStatsBody')}
-          confirmLabel={t('settings.confirm')}
-          cancelLabel={t('settings.cancel')}
-          testId="reset-stats"
-          onConfirm={() => {
-            store.dispatch({ type: 'resetStats' });
-            report('settings.doneStats');
-          }}
-        />
-        <ConfirmAction
-          label={t('settings.resetAll')}
-          title={t('settings.resetAllTitle')}
-          description={t('settings.resetAllBody')}
-          confirmLabel={t('settings.confirm')}
-          cancelLabel={t('settings.cancel')}
-          testId="reset-all"
-          onConfirm={() => {
-            store.resetAll();
-            report('settings.doneAll');
-          }}
-        />
-      </div>
-      <Status className="mt-2">{done && <span key={done.id}>{t(done.key, done.caps !== undefined ? { n: n(done.caps) } : undefined)}</span>}</Status>
-      <p className="mt-4 text-[13px] tracking-[-0.13px] text-text-dim">{t('settings.stored')}</p>
-    </div>
+      ) : (
+        <button onClick={() => setConfirm(true)}>{t.reset}</button>
+      )}
+    </section>
   );
 }

@@ -1,8 +1,8 @@
-# Builds Wasteland 21 and publishes it to GitHub Pages:
+# Builds Twenty One and publishes it to GitHub Pages:
 #   https://x6arnau.github.io/blackjack-game-even/
 # The README's install QR (docs/qr/github-pages.png, npm run make:qr) points at that URL; the Even
 # app loads it with Developer Mode → Scan QR. Deploys on every push to master (releases) and on
-# demand. The production build ignores the dev URL parameters (?stack, ?caps, …).
+# demand. The production build ignores the dev URL parameters (?stack, ?balance, …).
 name: Deploy to GitHub Pages
 
 on:
@@ -39,7 +39,7 @@ jobs:
         run: npm run typecheck
 
       - name: Unit tests
-        run: npm run test:unit
+        run: npm test
 
       - name: Build
         run: npm run build

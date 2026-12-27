@@ -1,85 +1,122 @@
-// PLAY tab: bankroll, bet, level / XP, whether a hand is in progress, how to start on the glasses
-// and the play-money disclaimer. Read-only: the game itself is played on the glasses.
-import { Card, Progress } from 'even-toolkit/web';
-import { effectiveRules, isBroke, isRoundActive } from '../domain/game';
-import { levelProgress } from '../domain/progression';
-import { usePhone } from './context';
-import { ScreenTitle, SectionTitle } from './ui';
+import { rankOf, suitOf, type Card } from '../domain/cards';
+import { evaluate } from '../domain/hand';
+import { affordable } from '../domain/rules';
+import { labels, number, status } from '../i18n';
+import type { GameStore, Snapshot } from '../store/game-store';
 
-export function PlayScreen() {
-  const { state, t, n } = usePhone();
-  const lp = levelProgress(state.progression.xp);
-  const active = isRoundActive(state);
-  const rules = effectiveRules(state);
-  const pct = lp.needed > 0 ? Math.round((lp.into / lp.needed) * 100) : 0;
-
-  let table: string;
-  if (active && state.round?.phase === 'insurance') table = t('play.handInsurance');
-  else if (active) table = t('play.handActive', { bet: n(state.bet) });
-  else if (isBroke(state)) table = t('play.broke', { n: n(rules.refillCaps) });
-  else table = t('play.handIdle', { bet: n(state.bet) });
-
+const suits = { S: '♠', H: '♥', C: '♣', D: '♦' };
+function Cards({ cards, hidden = false }: { cards: Card[]; hidden?: boolean }) {
+  const count = cards.length + Number(hidden);
   return (
-    <div className="px-3 pb-8">
-      <ScreenTitle title={t('play.title')} />
-
-      <SectionTitle>{t('play.bankroll')}</SectionTitle>
-      <Card>
-        <dl className="grid grid-cols-2 gap-3">
-          <div>
-            <dt className="text-[13px] tracking-[-0.13px] text-text-dim">{t('play.caps')}</dt>
-            <dd className="font-mono text-[32px] leading-tight tabular-nums text-text" data-testid="caps">
-              {n(state.caps)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[13px] tracking-[-0.13px] text-text-dim">{t('play.bet')}</dt>
-            <dd className="font-mono text-[32px] leading-tight tabular-nums text-text" data-testid="bet">
-              {n(state.bet)}
-            </dd>
-          </div>
-        </dl>
-        <div className="mt-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <p className="text-[15px] tracking-[-0.15px] text-text" data-testid="level">
-              {t('play.level', { n: lp.level })}
-            </p>
-            <p className="font-mono text-[13px] tabular-nums text-text-dim">{t('play.xp', { into: n(lp.into), needed: n(lp.needed), next: lp.level + 1 })}</p>
-          </div>
-          <Progress
-            value={pct}
-            className="mt-2"
-            role="progressbar"
-            aria-label={t('play.xpLabel', { next: lp.level + 1 })}
-            aria-valuemin={0}
-            aria-valuemax={lp.needed}
-            aria-valuenow={lp.into}
-          />
+    <div className={'cards' + (count > 4 ? ' many' : '') + (count > 6 ? ' long' : '')}>
+      {cards.map((card, i) => (
+        <div key={i} className={'face ' + suitOf(card)}>
+          <b>{rankOf(card)}</b>
+          <span>{suits[suitOf(card)]}︎</span>
         </div>
-      </Card>
-
-      <SectionTitle>{t('play.table')}</SectionTitle>
-      <Card padding="sm">
-        <p className="text-[15px] tracking-[-0.15px] text-text" data-testid="table-status">
-          {table}
-        </p>
-        {state.pendingRules && <p className="mt-1 text-[13px] tracking-[-0.13px] text-text-dim">{t('play.pendingRules')}</p>}
-      </Card>
-
-      <SectionTitle>{t('play.howTo')}</SectionTitle>
-      <Card padding="sm">
-        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[15px] tracking-[-0.15px] text-text">
-          <li>{t('play.step1')}</li>
-          <li>{t('play.step2')}</li>
-          <li>{t('play.step3')}</li>
-          <li>{t('play.step4')}</li>
-        </ol>
-      </Card>
-
-      <SectionTitle>{t('play.playMoney')}</SectionTitle>
-      <p className="rounded-[6px] border border-border bg-surface-light px-4 py-3 text-[15px] tracking-[-0.15px] text-text" data-testid="disclaimer">
-        {t('play.disclaimer')}
-      </p>
+      ))}
+      {hidden && <div className="face back" aria-hidden="true" />}
     </div>
+  );
+}
+
+export function PlayScreen({ state, store }: { state: Snapshot; store: GameStore }) {
+  const { game: g, lang, connected, options, revision } = state;
+  const r = g.round,
+    t = labels(lang);
+  const bets = affordable(g.balance);
+  const act = (move: (typeof options)[number]) => store.act(move, revision, 'phone');
+  const settled = r?.phase === 'settled';
+  return (
+    <section className="play">
+      <div className="bank">
+        <span>{t.balance}</span>
+        <strong>
+          {number(g.balance, lang)} {t.chips}
+        </strong>
+      </div>
+      {!connected ? (
+        <div className="welcome">
+          <div className="mark">21</div>
+          <h1>{t.connect}</h1>
+          {r && <p>{t.paused}</p>}
+        </div>
+      ) : (
+        <>
+          {r ? (
+            <div className="felt">
+              <div className="dealer">
+                <div className="count">
+                  {t.dealer} <b>{evaluate(r.dealer).total}</b>
+                </div>
+                <Cards cards={r.dealer} hidden={r.phase === 'player'} />
+              </div>
+              <div className="result" role="status">
+                {status(state)}
+              </div>
+              <div className={'players' + (r.hands.length === 2 ? ' split' : '')}>
+                {r.hands.map((h, i) => {
+                  const active = r.phase !== 'player' || r.active === i;
+                  return (
+                    <div
+                      key={i}
+                      className={active ? 'seat' : 'seat inactive'}
+                      aria-current={active && !settled ? 'step' : undefined}
+                    >
+                      <span className="chip">{h.stake}</span>
+                      <Cards cards={h.cards} />
+                      <div className="count">
+                        {h.outcome
+                          ? h.outcome === 'win'
+                            ? t.win
+                            : h.outcome === 'loss'
+                              ? t.lost
+                              : t[h.outcome]
+                          : r.hands.length === 2
+                            ? t.hand + ' ' + (i + 1)
+                            : t.player}{' '}
+                        <b>{evaluate(h.cards).total}</b>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="welcome">
+              <Cards cards={[12, 13]} />
+              <h1>{status(state)}</h1>
+              {bets.length > 0 && <span className="chip hero">{g.bet}</span>}
+            </div>
+          )}
+          <div className="controls">
+            {options.includes('deal') && (
+              <div className="stakes" role="group" aria-label={settled ? t.next : t.bet}>
+                {bets.map((b) => (
+                  <button key={b} aria-pressed={g.bet === b} onClick={() => act(b)}>
+                    {b}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="actions">
+              {options.map((m) =>
+                typeof m === 'number' || m === 'reveal' ? null : (
+                  <button
+                    key={m}
+                    onClick={() => act(m)}
+                    className={m === 'deal' || m === 'refill' ? 'primary' : ''}
+                  >
+                    {t[m]}
+                    {m === 'deal' ? ' · ' + g.bet : ''}
+                  </button>
+                ),
+              )}
+              {!options.length && <span aria-live="polite">{t.dealer}…</span>}
+            </div>
+          </div>
+        </>
+      )}
+    </section>
   );
 }

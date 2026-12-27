@@ -64,7 +64,7 @@ export { IMAGE_FAILURES_UNHEALTHY } from './image-health';
 const SEND_STATS = 5;
 export const IMAGE_SLOW_MS = 3_000;
 /** Global image cap: sends per IMAGE_CAP_WINDOW_MS. */
-export const IMAGE_CAP_PER_MIN = 30;
+export const IMAGE_CAP_PER_MIN = 600; // SDK floor of 100 ms per image.
 export const IMAGE_CAP_WINDOW_MS = 60_000;
 
 interface TextJob {
@@ -162,7 +162,7 @@ export class HudSession {
     return sorted[Math.floor(sorted.length / 2)];
   }
 
-  /** Image sends still allowed in the current cap window (30/min). */
+  /** Image sends still allowed in the current cap window (600/min). */
   imageSendsLeft(): number {
     this.pruneSends(this.now());
     return Math.max(0, IMAGE_CAP_PER_MIN - this.sendTimes.length);
@@ -236,6 +236,26 @@ export class HudSession {
     }
     this.kick();
     return this.whenIdle();
+  }
+
+  /** Repaint after reconnect, even if the cached layout matched. */
+  invalidate() {
+    this.activeSig = null;
+    this.sentImages.clear();
+  }
+
+  painted(state: HudRenderState): boolean {
+    return (
+      this.active === state &&
+      state.layout.text.every(
+        ({ containerName: name }) =>
+          this.sentTexts.get(name) === sendableText(state.textContents[name], TEXT_BYTES_UPGRADE),
+      ) &&
+      state.layout.image.every(({ containerName: name }) => {
+        const bytes = state.images[name];
+        return !bytes || this.sentImages.get(name) === fnv1a(bytes);
+      })
+    );
   }
 
   whenIdle(): Promise<void> {
@@ -370,7 +390,9 @@ export class HudSession {
         ok = result === StartUpPageCreateResult.success;
         if (!ok) this.warn(`startup create result=${String(result)}; falling back to rebuild`);
       } catch (error) {
-        this.warn(`startup create threw; falling back to rebuild${error instanceof Error ? ` (${error.message})` : ''}`);
+        this.warn(
+          `startup create threw; falling back to rebuild${error instanceof Error ? ` (${error.message})` : ''}`,
+        );
       }
     }
     if (!ok) {
@@ -396,7 +418,10 @@ export class HudSession {
     this.sentColors.clear();
     this.sentImages.clear();
     for (const d of state.layout.text) {
-      this.sentTexts.set(d.containerName, sendableText(state.textContents[d.containerName], TEXT_BYTES_CREATE));
+      this.sentTexts.set(
+        d.containerName,
+        sendableText(state.textContents[d.containerName], TEXT_BYTES_CREATE),
+      );
       this.sentColors.set(d.containerName, state.textColors?.[d.containerName] ?? d.textColor);
     }
     this.frame = { gen: this.gen, ok: 0, total: 0, logged: false };
@@ -406,7 +431,10 @@ export class HudSession {
     for (const d of state.layout.text) {
       const full = sendableText(state.textContents[d.containerName], TEXT_BYTES_UPGRADE);
       if (full !== this.sentTexts.get(d.containerName)) {
-        this.pendingTexts.set(d.containerName, { content: full, color: this.sentColors.get(d.containerName) });
+        this.pendingTexts.set(d.containerName, {
+          content: full,
+          color: this.sentColors.get(d.containerName),
+        });
       }
     }
     this.queueImages(state);
@@ -447,7 +475,11 @@ export class HudSession {
     const send = () => {
       this.sendTimes.push(this.now());
       return this.bridge.updateImageRawData(
-        new ImageRawDataUpdate({ containerID: d.containerID, containerName: d.containerName, imageData: job.bytes }),
+        new ImageRawDataUpdate({
+          containerID: d.containerID,
+          containerName: d.containerName,
+          imageData: job.bytes,
+        }),
       );
     };
     const started = this.now();
@@ -468,6 +500,10 @@ export class HudSession {
     const slow = ms > IMAGE_SLOW_MS;
     if (success) {
       this.sentImages.set(name, job.hash);
+      // A newer render can switch back to the previous image during this send.
+      const latest = this.active?.images[name];
+      if (!this.pendingLayout && latest && fnv1a(latest) !== job.hash)
+        this.pendingImages.set(name, { gen: this.gen, bytes: latest, hash: fnv1a(latest) });
       if (countsForFrame) this.frame.ok += 1;
       this.sendMs.push(ms);
       if (this.sendMs.length > SEND_STATS) this.sendMs.shift();

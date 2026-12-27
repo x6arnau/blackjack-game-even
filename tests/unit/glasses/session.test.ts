@@ -1,6 +1,6 @@
 // HudSession against a fake bridge (adapted from routex): serial calls, create once, menu on
 // every rebuild, text upgrades only on change, stale image generations dropped, image health
-// after 3 failures, the 30/min image cap and renders that arrive while a rebuild is in flight.
+// after 3 failures, the 600/min image cap and renders that arrive while a rebuild is in flight.
 import {
   CreateStartUpPageContainer,
   ImageRawDataUpdate,
@@ -17,9 +17,15 @@ import {
   LAYOUT_SPLIT,
   LAYOUT_TABLE,
   LAYOUT_TABLE_TEXT,
-} from '../../../src/glasses/layouts';
+} from './session-fixtures';
 import { menuItems } from '../../../src/glasses/menu';
-import { FIRST_IMAGE_DELAY_MS, HudSession, IMAGE_CAP_PER_MIN, IMAGE_CAP_WINDOW_MS, type BridgeLike } from '../../../src/glasses/session';
+import {
+  FIRST_IMAGE_DELAY_MS,
+  HudSession,
+  IMAGE_CAP_PER_MIN,
+  IMAGE_CAP_WINDOW_MS,
+  type BridgeLike,
+} from '../../../src/glasses/session';
 import type { HudRenderState, LayoutDescriptor } from '../../../src/glasses/types';
 
 type Call =
@@ -122,7 +128,8 @@ const MENU = menuItems(['Stats', 'Help', 'Rules', 'Menu']);
 
 function texts(layout: LayoutDescriptor, patch: Record<string, string> = {}): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const d of layout.text) out[d.containerName] = d.containerName === 'evt' ? ' ' : `${d.containerName.toUpperCase()} ${layout.key}`;
+  for (const d of layout.text)
+    out[d.containerName] = d.containerName === 'evt' ? ' ' : `${d.containerName.toUpperCase()} ${layout.key}`;
   return { ...out, ...patch };
 }
 
@@ -131,19 +138,41 @@ function bootState(): HudRenderState {
 }
 
 function infoState(patch: Record<string, string> = {}): HudRenderState {
-  return { screen: 'info', variant: 'stats', layout: LAYOUT_INFO, textContents: texts(LAYOUT_INFO, patch), images: {} };
+  return {
+    screen: 'info',
+    variant: 'stats',
+    layout: LAYOUT_INFO,
+    textContents: texts(LAYOUT_INFO, patch),
+    images: {},
+  };
 }
 
 function perksState(): HudRenderState {
-  return { screen: 'perks', layout: LAYOUT_PERKS, textContents: texts(LAYOUT_PERKS), images: { imgPerk: [42, 42] } };
+  return {
+    screen: 'perks',
+    layout: LAYOUT_PERKS,
+    textContents: texts(LAYOUT_PERKS),
+    images: { imgPerk: [42, 42] },
+  };
 }
 
 /** Text-only table (no images): the counterpart of routex's text-only platform screen. */
 function tableTextState(patch: Record<string, string> = {}): HudRenderState {
-  return { screen: 'table', variant: 'text', layout: LAYOUT_TABLE_TEXT, textContents: texts(LAYOUT_TABLE_TEXT, patch), images: {}, menu: MENU };
+  return {
+    screen: 'table',
+    variant: 'text',
+    layout: LAYOUT_TABLE_TEXT,
+    textContents: texts(LAYOUT_TABLE_TEXT, patch),
+    images: {},
+    menu: MENU,
+  };
 }
 
-function tableState(patch: Record<string, string> = {}, imgA: number[] | null = [10, 11, 12], extra: Partial<HudRenderState> = {}): HudRenderState {
+function tableState(
+  patch: Record<string, string> = {},
+  imgA: number[] | null = [10, 11, 12],
+  extra: Partial<HudRenderState> = {},
+): HudRenderState {
   return {
     screen: 'table',
     layout: LAYOUT_TABLE,
@@ -211,14 +240,23 @@ describe('HudSession', () => {
     await session.render(tableState());
     expect(bridge.of('text').length).toBe(before);
     // Result flash: only msg changes (text + colour 4).
-    await session.render(tableState({ msg: '> YOU WIN 100 CAPS_' }, [10, 11, 12], { textColors: { msg: 4 } }));
+    await session.render(
+      tableState({ msg: '> YOU WIN 100 CAPS_' }, [10, 11, 12], { textColors: { msg: 4 } }),
+    );
     const upgrades = bridge.of('text').slice(before);
     expect(upgrades.map((u) => u.arg.containerName)).toEqual(['msg']);
     expect(upgrades[0].arg.textColor).toBe(4);
     expect(upgrades[0].arg).toBeInstanceOf(TextContainerUpgrade);
     // A colour-only change is an upgrade too.
-    await session.render(tableState({ msg: '> YOU WIN 100 CAPS_' }, [10, 11, 12], { textColors: { msg: 1 } }));
-    expect(bridge.of('text').slice(before).map((u) => u.arg.textColor)).toEqual([4, 1]);
+    await session.render(
+      tableState({ msg: '> YOU WIN 100 CAPS_' }, [10, 11, 12], { textColors: { msg: 1 } }),
+    );
+    expect(
+      bridge
+        .of('text')
+        .slice(before)
+        .map((u) => u.arg.textColor),
+    ).toEqual([4, 1]);
     expect(bridge.of('rebuild')).toHaveLength(0); // first page was the create
   });
 
@@ -286,7 +324,8 @@ describe('HudSession', () => {
     const { bridge, session, health, logs } = setup();
     await session.render(tableState());
     bridge.imageResults = [
-      ImageRawDataUpdateResult.sendFailed, ImageRawDataUpdateResult.success, // retry succeeds
+      ImageRawDataUpdateResult.sendFailed,
+      ImageRawDataUpdateResult.success, // retry succeeds
       ImageRawDataUpdateResult.imageException,
       ImageRawDataUpdateResult.imageException,
       ImageRawDataUpdateResult.imageException,
@@ -306,7 +345,7 @@ describe('HudSession', () => {
     expect(health).toEqual([false]);
   });
 
-  it('global cap: at most 30 image sends per minute; the rest is held (latest wins), texts still go', async () => {
+  it('global cap: at most 600 image sends per minute; the rest is held (latest wins), texts still go', async () => {
     const { bridge, session, clock, logs, timers } = setup();
     await session.render(tableState());
     expect(bridge.of('image')).toHaveLength(3);
@@ -328,10 +367,12 @@ describe('HudSession', () => {
     const after = bridge.of('image');
     expect(after).toHaveLength(IMAGE_CAP_PER_MIN + 1);
     expect(after[after.length - 1].arg.imageData).toEqual([999]);
-    // Never more than 30 in any 60 s window.
+    // Never more than 600 in any 60 s window.
     const at = after.map((c) => c.at);
     for (let i = 0; i < at.length; i++) {
-      expect(at.filter((t) => t >= at[i] && t < at[i] + IMAGE_CAP_WINDOW_MS).length).toBeLessThanOrEqual(IMAGE_CAP_PER_MIN);
+      expect(at.filter((t) => t >= at[i] && t < at[i] + IMAGE_CAP_WINDOW_MS).length).toBeLessThanOrEqual(
+        IMAGE_CAP_PER_MIN,
+      );
     }
   });
 
@@ -385,7 +426,8 @@ describe('HudSession', () => {
     const flush = async () => {
       for (let i = 0; i < 10; i++) await Promise.resolve();
     };
-    const textCalls = (bridge: FakeBridge) => bridge.of('text').map((t) => `${t.arg.containerName}=${t.arg.content}`);
+    const textCalls = (bridge: FakeBridge) =>
+      bridge.of('text').map((t) => `${t.arg.containerName}=${t.arg.content}`);
 
     it('same page again: one rebuild, then the newest content as an upgrade', async () => {
       const { bridge, session } = setup();

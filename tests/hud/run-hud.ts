@@ -28,17 +28,23 @@ async function runOne(s: Scenario, lang: string): Promise<boolean> {
     await auto.waitForLog(/screen=/, 30_000);
     // Input is dropped until the capture container exists.
     await sleep(s.startDelay ?? 1_500);
+    let beforeInput = 0;
     for (const step of s.steps) {
       if (step === 'quiet') await auto.waitQuiet();
       else if (typeof step === 'string') {
+        await auto.poll();
+        beforeInput = auto.seen.length;
         await auto.input(step);
         await sleep(350); // beyond the 300 ms swipe throttle
       } else if ('wait' in step) await sleep(step.wait);
-      else if ('expectLog' in step) await auto.waitForLog(new RegExp(step.expectLog), 5_000);
+      else if ('expectLog' in step) await auto.waitForLog(new RegExp(step.expectLog), 5_000, beforeInput);
       else {
         const png = await auto.screenshot();
         if (litPixels(png) === 0) throw new Error(`${step.shot}: blank screenshot`);
         writeFileSync(path.join(dir, `${step.shot}.png`), png);
+        if (step.shot === 'player-turn' || step.shot === 'split' || step.shot === 'betting') {
+          writeFileSync(path.join(dir, step.shot + '-phone.png'), await auto.webviewScreenshot());
+        }
         console.log(`  ✓ ${lang}/${step.shot}.png`);
       }
     }
@@ -85,4 +91,5 @@ async function main(): Promise<void> {
   process.exit(ok ? 0 : 1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) void main();
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)))
+  void main();

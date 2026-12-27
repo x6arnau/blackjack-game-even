@@ -5,16 +5,6 @@ import { MenuContainerProperty, MenuItemProperty } from '@evenrealities/even_hub
 import type { MenuItem } from './types';
 import { MENU_ITEM_BYTES, truncateBytes } from './utils';
 
-/** Wasteland 21 menu item ids (plan: Stats, Help, Rules, Menu; no exit item). */
-export const MENU_ITEM = {
-  stats: 1,
-  help: 2,
-  rules: 3,
-  menu: 4,
-} as const;
-
-export type MenuItemId = (typeof MENU_ITEM)[keyof typeof MENU_ITEM];
-
 /** SDK limit: at most 10 items per contextual menu. */
 export const MENU_MAX_ITEMS = 10;
 
@@ -29,8 +19,4 @@ export function toMenuContainer(items: readonly MenuItem[]): MenuContainerProper
   return new MenuContainerProperty({
     menuItems: items.map((item) => new MenuItemProperty({ itemID: item.itemID, itemName: item.itemName })),
   });
-}
-
-export function isMenuItemId(value: number): value is MenuItemId {
-  return Number.isInteger(value) && value >= 1 && value <= 4;
 }

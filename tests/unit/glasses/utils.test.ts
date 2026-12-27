@@ -31,7 +31,7 @@ describe('byte helpers', () => {
   });
 
   it('fitLine respects both the pixel width and the byte budget', () => {
-    const line = fitLine('> DEALTRON SAYS: THE HOUSE ALWAYS WINS, WANDERER. ♠♥♣◆ A♠ 10◆ K♥ Q♣ J♠', 290, 63);
+    const line = fitLine('> TWENTY ONE • YOUR HAND AND THE DEALER’S CARDS ♠♥♣◆ A♠ 10◆ K♥ Q♣ J♠', 290, 63);
     expect(getTextWidth(line)).toBeLessThanOrEqual(290);
     expect(utf8Bytes(line)).toBeLessThanOrEqual(63);
   });

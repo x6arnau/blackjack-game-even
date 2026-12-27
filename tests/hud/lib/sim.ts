@@ -12,7 +12,12 @@ export const DEV_URL = 'http://127.0.0.1:5173/';
 export const AUTOMATION_PORT = 9898;
 
 function simBinary(): string {
-  const platformPkg = process.platform === 'win32' ? 'sim-win32-x64' : process.platform === 'darwin' ? 'sim-darwin-arm64' : 'sim-linux-x64';
+  const platformPkg =
+    process.platform === 'win32'
+      ? 'sim-win32-x64'
+      : process.platform === 'darwin'
+        ? 'sim-darwin-arm64'
+        : 'sim-linux-x64';
   const exe = process.platform === 'win32' ? 'evenhub-simulator.exe' : 'evenhub-simulator';
   const bin = path.join(APP_DIR, 'node_modules', '@evenrealities', platformPkg, 'bin', exe);
   if (!existsSync(bin)) throw new Error(`simulator binary not found: ${bin}`);
@@ -30,7 +35,8 @@ async function isUp(url: string): Promise<boolean> {
 
 function killTree(child: ChildProcess | null): void {
   if (!child?.pid) return;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  if (process.platform === 'win32')
+    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
   else child.kill('SIGTERM');
 }
 
@@ -41,11 +47,15 @@ export interface Harness {
 /** Ensures the Vite dev server answers on 5173; starts it when it doesn't. */
 export async function ensureVite(): Promise<ChildProcess | null> {
   if (await isUp(DEV_URL)) return null;
-  const child = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--host', '0.0.0.0', '--port', '5173', '--strictPort'], {
-    cwd: APP_DIR,
-    stdio: 'ignore',
-    shell: process.platform === 'win32',
-  });
+  const child = spawn(
+    process.platform === 'win32' ? 'npx.cmd' : 'npx',
+    ['vite', '--host', '0.0.0.0', '--port', '5173', '--strictPort'],
+    {
+      cwd: APP_DIR,
+      stdio: 'ignore',
+      shell: process.platform === 'win32',
+    },
+  );
   const end = Date.now() + 30_000;
   while (Date.now() < end) {
     if (await isUp(DEV_URL)) return child;
@@ -55,9 +65,9 @@ export async function ensureVite(): Promise<ChildProcess | null> {
   throw new Error('vite dev server did not start on 5173');
 }
 
-/** Launches the simulator on `DEV_URL + query`. Kill any stale instance first. */
+/** Launches the simulator on `DEV_URL + query`. Never terminate another project’s simulator. */
 export async function launchSimulator(query: string): Promise<{ child: ChildProcess; stop: () => void }> {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/IM', 'evenhub-simulator.exe', '/F'], { stdio: 'ignore' });
+  if (await isUp('http://127.0.0.1:9898/api/console')) throw new Error('Automation port 9898 already in use');
   const url = `${DEV_URL}${query ? `?${query}` : ''}`;
   const child = spawn(simBinary(), [url, '--automation-port', String(AUTOMATION_PORT)], {
     cwd: APP_DIR,

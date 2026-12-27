@@ -1,54 +1,92 @@
-// Typed HUD message lookup: t(lang, key, params) with `{name}` placeholders. Number params are
-// formatted as caps (thousands separator per language); strings are inserted as they are.
-import type { PerkId } from '../domain/progression';
-import { QUIP_COUNT, type QuipCategory } from '../domain/quips';
-import type { Lang } from '../store/settings';
-import { en, type MessageKey } from './en';
-import { es } from './es';
-import { formatCaps } from './format';
+import type { Lang, Snapshot } from '../store/game-store';
+import { profit, type Round } from '../domain/round';
 
-export type { MessageKey } from './en';
-export type { Lang } from '../store/settings';
+const en = {
+  hit: 'Hit',
+  stand: 'Stand',
+  double: 'Double',
+  split: 'Split',
+  deal: 'Deal',
+  refill: 'Refill +1,000',
+  home: 'Home',
+  stats: 'Statistics',
+  settings: 'Settings',
+  balance: 'Balance',
+  bet: 'Bet',
+  next: 'Next bet',
+  choose: 'Place your bet',
+  dealer: 'Dealer',
+  player: 'Your hand',
+  turn: 'Your turn',
+  hand: 'Hand',
+  connect: 'Connect your G2 to play',
+  connected: 'G2 connected',
+  paused: 'Game paused',
+  won: 'You win',
+  loss: 'You lose',
+  push: 'Push',
+  blackjack: 'Blackjack',
+  broke: 'Not enough chips',
+  instructions: 'Swipe to choose · Tap to deal',
+  again: 'Tap to deal',
+  free: 'Free refill',
+  unsaved: 'Unable to save progress',
+  chips: 'chips',
+  win: 'Win',
+  lost: 'Loss',
+  reset: 'Reset game',
+};
+const es: typeof en = {
+  hit: 'Pedir',
+  stand: 'Plantarse',
+  double: 'Doblar',
+  split: 'Dividir',
+  deal: 'Repartir',
+  refill: 'Recargar +1.000',
+  home: 'Inicio',
+  stats: 'Estadísticas',
+  settings: 'Ajustes',
+  balance: 'Saldo',
+  bet: 'Apuesta',
+  next: 'Próxima apuesta',
+  choose: 'Elige tu apuesta',
+  dealer: 'Crupier',
+  player: 'Tu mano',
+  turn: 'Tu turno',
+  hand: 'Mano',
+  connect: 'Conecta tus G2 para jugar',
+  connected: 'G2 conectadas',
+  paused: 'Partida en pausa',
+  won: 'Ganas',
+  loss: 'Pierdes',
+  push: 'Empate',
+  blackjack: 'Blackjack',
+  broke: 'Faltan fichas',
+  instructions: 'Desliza para elegir · Toca para repartir',
+  again: 'Toca para repartir',
+  free: 'Recarga gratis',
+  unsaved: 'No se pudo guardar la partida',
+  chips: 'fichas',
+  win: 'Victoria',
+  lost: 'Derrota',
+  reset: 'Reiniciar partida',
+};
+export const labels = (lang: Lang) => (lang === 'es' ? es : en);
+export const number = (n: number, lang: Lang) =>
+  n.toLocaleString('en-US').replaceAll(',', lang === 'es' ? '.' : ',');
 
-export const LANGS: readonly Lang[] = ['en', 'es'];
-
-export const MESSAGES: Readonly<Record<Lang, Readonly<Record<MessageKey, string>>>> = { en, es };
-
-export type MsgParams = Record<string, string | number>;
-
-/** Looks up `key` and fills `{name}` placeholders. Unknown placeholders are left as they are. */
-export function t(lang: Lang, key: MessageKey, params?: MsgParams): string {
-  const template = MESSAGES[lang][key] ?? en[key];
-  if (!params) return template;
-  return template.replace(/\{([a-zA-Z]+)\}/g, (whole, name: string) => {
-    const value = params[name];
-    if (value === undefined) return whole;
-    return typeof value === 'number' ? formatCaps(value, lang) : value;
-  });
+export function result(r: Round, lang: Lang) {
+  const t = labels(lang);
+  const net = profit(r);
+  const name = r.hands[0].outcome === 'blackjack' ? t.blackjack : net > 0 ? t.won : net < 0 ? t.loss : t.push;
+  return name + (net === 0 ? '' : ' ' + (net > 0 ? '+' : '') + number(net, lang));
 }
 
-/** HUD language: the setting when set, else the device language (es* → es), else en. */
-export function resolveLang(setting: string | null | undefined, navigatorLanguage: string | undefined): Lang {
-  if (setting === 'es' || setting === 'en') return setting;
-  return navigatorLanguage?.toLowerCase().startsWith('es') ? 'es' : 'en';
-}
-
-/** Message key of a dealer quip (`index` wraps into 0..QUIP_COUNT-1). */
-export function quipKey(category: QuipCategory, index: number): MessageKey {
-  const i = ((Math.floor(index) % QUIP_COUNT) + QUIP_COUNT) % QUIP_COUNT;
-  return `quip.${category}.${i}` as MessageKey;
-}
-
-export function quipText(lang: Lang, category: QuipCategory, index: number): string {
-  return t(lang, quipKey(category, index));
-}
-
-export type PerkField = 'name' | 'cond' | 'desc';
-
-export function perkKey(id: PerkId, field: PerkField): MessageKey {
-  return `perk.${id}.${field}` as MessageKey;
-}
-
-export function perkText(lang: Lang, id: PerkId, field: PerkField): string {
-  return t(lang, perkKey(id, field));
+export function status({ game: g, lang, connected }: Snapshot) {
+  const t = labels(lang);
+  if (!connected) return t.connect;
+  if (g.round?.phase === 'player') return t.turn;
+  if (g.round?.phase === 'dealer') return t.dealer;
+  if (g.round) return result(g.round, lang);
+  return g.balance < 10 ? t.broke : t.choose;
 }
