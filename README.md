@@ -64,14 +64,14 @@ Original simulator captures with transparency · Capturas originales del simulad
 ## Install / Instalar
 
 <!-- evenhub:start -->
-**Even Hub** · Pending submission / Pendiente de envío.
+**Even Hub** · Beta `0.2.1` (`com.x6arnau.blackjackgame`, Even App `2.2.10+`) · Pending public review / En beta privada, pendiente de revisión pública.
 <!-- evenhub:end -->
 
 <img src="docs/qr/github-pages.png" alt="GitHub Pages QR" width="148">
 
-[GitHub Pages](https://x6arnau.github.io/blackjack-game-even/) · Developer Mode → Scan QR in the Even app to sideload the latest deployed build from `master`. Use `npm run qr` to test local edits over LAN, and validate locked-phone behaviour with an installed Even Hub beta (`blackjack-game.ehpk`).
+[GitHub Pages](https://x6arnau.github.io/blackjack-game-even/) · Beta testers invited on Even Hub can install `v0.2.1` directly in the Even app (supports locked-phone play). For sideloading the latest `master` web build without beta access, open **Developer Mode → Scan QR** in the Even app; use `npm run qr` for local LAN testing.
 
-Modo desarrollador → Escanear QR en la app de Even para cargar la última versión desplegada desde `master`. Usa `npm run qr` para probar cambios locales por red y valida el comportamiento con el móvil bloqueado mediante una beta instalada (`blackjack-game.ehpk`).
+Los testers invitados en Even Hub pueden instalar la beta `v0.2.1` directamente desde la app de Even (válida con el móvil bloqueado). Para cargar la última compilación web de `master` sin beta, usa **Modo desarrollador → Escanear QR** en la app de Even; usa `npm run qr` para probar cambios locales por red.
 
 ## Development / Desarrollo
 
@@ -97,6 +97,6 @@ npm run pack
 
 `npm run screens` runs the simulator itself unless given `--skip-run`. Use that option only after a successful bilingual run. The build outputs `blackjack-game.ehpk`. [Release checklist](docs/release.md) · [Privacy / Privacidad](public/privacy.html) · [Support / Soporte](https://github.com/x6arnau/blackjack-game-even/issues).
 
-**Architecture.** The TypeScript engine and local store feed both the React companion and the SDK renderer. The glasses HUD uses a hybrid low-latency pipeline: instant native LVGL text containers (`textContainerUpgrade`, ~60 ms on G2) measured with [pretext](https://www.npmjs.com/package/@evenrealities/pretext) for the stake selector, bet counters and fixed-slot action bar (zero BLE image transfers on swipes), paired with compact waveguide-tuned bright-on-dark Canvas 2D card tiles (2 tiles in single-hand, 3 in split, `level: 1` PNG encoding and a serial text-first BLE queue, with a headless [g2-kit](https://github.com/RAZKOM/g2-kit) fallback). The phone companion uses [even-toolkit](https://github.com/fabioglimb/even-toolkit) styles. Development fixtures are excluded from production.
+**Architecture & G2 Performance / Arquitectura y rendimiento en G2.** The TypeScript engine and local store feed both the React companion and the SDK renderer. The glasses HUD uses a hybrid low-latency pipeline tuned for real G2 waveguides: instant native LVGL text containers (`textContainerUpgrade`, ~60 ms on hardware) measured with [pretext](https://www.npmjs.com/package/@evenrealities/pretext) drive the stake selector, bet counters (`◎`) and fixed-slot action bar (`▶ ... ◀`) with **zero BLE image transfers on swipes**, paired with compact bright-on-dark Canvas 2D card tiles (only 2 tiles in single-hand, 3 in split, `level: 1` PNG encoding, 120 ms initial image pause, 150 ms swipe throttle, 450 ms dealer reveal, and a serial text-first BLE queue with a headless [g2-kit](https://github.com/RAZKOM/g2-kit) fallback). The phone companion uses [even-toolkit](https://github.com/fabioglimb/even-toolkit) styles. Development fixtures are excluded from production.
 
 **Datos / Data.** `twenty-one.*` stores the game and language locally. Settings → Reset game clears progress and statistics, keeping the language. Older game data stays untouched. Ajustes → Reiniciar partida borra la partida y las estadísticas y conserva el idioma. Los datos del juego anterior quedan separados.

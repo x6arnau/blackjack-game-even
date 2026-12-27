@@ -1,6 +1,6 @@
 # Twenty One · Release 0.2.1
 
-Local candidate / Candidato local · 2026-12-27. No portal submission or public deployment. Sin publicar.
+Even Hub Beta `0.2.1` (`com.x6arnau.blackjackgame`, `beta -> 0.2.1`) · 2026-12-27. Uploaded to Even Hub beta channel; pending final hardware beta validation and public portal review. Subida al canal beta de Even Hub; pendiente de validación final en gafas y envío público en el portal.
 
 | Field / Campo | Value / Valor |
 | --- | --- |
@@ -59,11 +59,11 @@ Resultado local · Pasaron las 117 pruebas unitarias y de móvil y los ocho esce
 
 | Stage | Evidence / Required action |
 | --- | --- |
-| Local | SDK 0.0.16, CLI 0.3.1, simulator 0.9.5. Manifest and pack flag use SDK 0.0.16. CLI derives host 2.2.10. Inspect `dist`, packaged metadata and build warnings again after changes. |
-| Simulator | Four scenarios per language. Check 14 → 19 against 18 after 36 focus changes, tap to repeat, system exit request, both split turns, natural +15 and refill. Verify images and console output. |
-| QR on hardware | **Pending.** Launch this checkout via LAN. Confirm all ranks, four suits, brightness, text fit, action focus, repeated taps and BLE latency. Play a whole round with glasses alone, with touch alone while connected, then alternating. Verify play pauses on real disconnect and resumes on reconnect. |
-| Installed beta | **Pending.** Launch from G2 with phone locked and Even app backgrounded. Play for five minutes including two minutes idle, switch phone apps, relock, test ring and temples, suspend and cold restart during a split and the dealer turn. Verify a single payout. Cancel exit and continue. Confirm exit closes the WebView, then open Conversate. |
-| Portal | **Pending.** Verify namespace, package ID availability and version history. Bump if already used. Check the listing category and eligibility of simulated blackjack, publisher identity, support and privacy contact, and legal basis in each target market. Make the policy available before use. Expected Pages path after deployment is `https://x6arnau.github.io/blackjack-game-even/privacy.html`. Check both locales and artwork previews. |
+| Local | SDK 0.0.16, CLI 0.3.1, simulator 0.9.5. Manifest and pack flag use SDK 0.0.16. CLI derives host 2.2.10. Packaged `blackjack-game.ehpk` (`171,519 bytes`) online with zero warnings. |
+| Simulator | Four scenarios per language (18 RGBA captures). Checked 14 → 19 against 18 after 36 zero-image native-text focus changes, tap to repeat, system exit request, both split turns, natural +15 and refill. |
+| QR on hardware | Initial real-G2 optical and latency checks completed on `v0.1.0`/`v0.2.0` (driving bright-on-dark cards and `v0.2.1` native-text controls). Re-confirm full round on `v0.2.1` beta. |
+| Installed beta | **Uploaded & promoted (`beta -> 0.2.1`).** Pending final 5-minute locked-phone test on G2: play including 2 minutes idle, switch phone apps, relock, test ring and temples, suspend and cold restart during a split and the dealer turn, verify single payout, cancel exit and continue, confirm exit closes the WebView, then open Conversate. |
+| Portal | **Listing updated (`Twenty One`, tagline, description, 24 × 24 icon).** Before clicking *Submit for review*, upload store screenshots/cover layers, verify published privacy URL (`https://x6arnau.github.io/blackjack-game-even/privacy.html`), category/eligibility and both locales. |
 | Test record | Record date, build, phone model, OS, host version, G2 firmware, R1 version if used, observed result and evidence for each physical test. Keep failures open until retested. |
 
 **Antes del envío** prueba el QR local y una beta instalada con las gafas reales. Registra las versiones, la duración, el resultado y las capturas. Confirma la disponibilidad del identificador y la versión, la categoría del juego, el contacto, la política publicada y el recorte de las dos capas. La aprobación corresponde a Even Hub.
