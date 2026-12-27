@@ -10,7 +10,7 @@ export function grey(level: GreyLevel): string {
   return `rgb(${v},${v},${v})`;
 }
 
-export function font(px: number, weight: 400 | 500 | 600 | 700 = 400): string {
+export function font(px: number, weight: 400 | 500 | 600 | 700 = 700): string {
   return `${weight} ${px}px ${FONT_STACK}`;
 }
 
@@ -35,16 +35,17 @@ export function hasCanvas2d(): boolean {
   return canvasSupported;
 }
 
-export function renderCanvasPng(
+function drawToLevels(
   width: number,
   height: number,
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
-): number[] {
+): Uint8Array {
   if (!scratchCanvas) scratchCanvas = document.createElement('canvas');
   if (scratchCanvas.width !== width) scratchCanvas.width = width;
   if (scratchCanvas.height !== height) scratchCanvas.height = height;
   const ctx = scratchCanvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return encodeGreyPng(new Uint8Array(width * height), width, height);
+  const levels = new Uint8Array(width * height);
+  if (!ctx) return levels;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#000';
@@ -54,7 +55,6 @@ export function renderCanvasPng(
   draw(ctx, width, height);
 
   const rgba = ctx.getImageData(0, 0, width, height).data;
-  const levels = new Uint8Array(width * height);
   for (let i = 0; i < levels.length; i++) {
     const r = rgba[i * 4];
     const g = rgba[i * 4 + 1];
@@ -62,7 +62,33 @@ export function renderCanvasPng(
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     levels[i] = Math.min(15, Math.round(lum / 17));
   }
-  return encodeGreyPng(levels, width, height);
+  return levels;
+}
+
+export function renderCanvasPng(
+  width: number,
+  height: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+): number[] {
+  return encodeGreyPng(drawToLevels(width, height, draw), width, height);
+}
+
+/** Renders a wide virtual canvas (`tileW * 2 × height`) and splits it seamlessly into left and right PNGs. */
+export function renderCanvasSplitPng(
+  tileW: number,
+  height: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+): [number[], number[]] {
+  const fullW = tileW * 2;
+  const full = drawToLevels(fullW, height, draw);
+  const left = new Uint8Array(tileW * height);
+  const right = new Uint8Array(tileW * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * fullW;
+    left.set(full.subarray(row, row + tileW), y * tileW);
+    right.set(full.subarray(row + tileW, row + fullW), y * tileW);
+  }
+  return [encodeGreyPng(left, tileW, height), encodeGreyPng(right, tileW, height)];
 }
 
 export function rrect(
@@ -97,9 +123,9 @@ export function drawSuit(
   switch (suit) {
     case 'D': {
       ctx.moveTo(cx, cy - r);
-      ctx.lineTo(cx + 0.78 * r, cy);
+      ctx.lineTo(cx + 0.80 * r, cy);
       ctx.lineTo(cx, cy + r);
-      ctx.lineTo(cx - 0.78 * r, cy);
+      ctx.lineTo(cx - 0.80 * r, cy);
       ctx.closePath();
       ctx.fill();
       break;
@@ -149,89 +175,85 @@ export function drawSuit(
   ctx.restore();
 }
 
-/** Smooth Offsuit-style minimalist disc chip with soft inner shading and bright rim highlight. */
-export function drawOffsuitChip(
+/**
+ * High-legibility G2 waveguide chip: bright bold digits on dark transparent interior
+ * (eliminates optical green bloom that washes out dark text on bright discs).
+ */
+export function drawBetChip(
   ctx: CanvasRenderingContext2D,
   value: string,
   cx: number,
   cy: number,
-  radius: number,
   variant: 'hero' | 'table' | 'side' | 'dim',
 ): void {
-  const isHero = variant === 'hero';
-  const isSide = variant === 'side';
-  const isDim = variant === 'dim';
-
   ctx.save();
 
-  // Soft shaded circular disc (Offsuit bevel look)
-  const grad = ctx.createRadialGradient(cx, cy - radius * 0.25, radius * 0.1, cx, cy, radius);
-  if (isHero) {
-    grad.addColorStop(0, grey(15));
-    grad.addColorStop(0.76, grey(13));
-    grad.addColorStop(1, grey(10));
-  } else if (isSide) {
-    grad.addColorStop(0, grey(1));
-    grad.addColorStop(0.85, grey(1));
-    grad.addColorStop(1, grey(0));
-  } else if (isDim) {
-    grad.addColorStop(0, grey(5));
-    grad.addColorStop(0.8, grey(4));
-    grad.addColorStop(1, grey(3));
-  } else {
-    grad.addColorStop(0, grey(14));
-    grad.addColorStop(0.76, grey(12));
-    grad.addColorStop(1, grey(9));
+  if (variant === 'hero' || variant === 'side') {
+    const isHero = variant === 'hero';
+    const r = isHero ? 40 : 25;
+    const borderLevel = isHero ? 15 : 8;
+    const textLevel = isHero ? 15 : 11;
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = grey(0);
+    ctx.fill();
+
+    // Crisp outer ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 1.5, 0, Math.PI * 2);
+    ctx.strokeStyle = grey(borderLevel);
+    ctx.lineWidth = isHero ? 3 : 1.5;
+    ctx.stroke();
+
+    // Subtle inner accent ring on selected hero chip
+    if (isHero) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 6.5, 0, Math.PI * 2);
+      ctx.strokeStyle = grey(6);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    const fontSize = isHero ? (value.length >= 5 ? 20 : value.length >= 4 ? 23 : 29) : value.length >= 3 ? 14 : 16.5;
+    ctx.font = font(fontSize, 700);
+    ctx.fillStyle = grey(textLevel);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(value, cx, cy + 0.5);
+    ctx.restore();
+    return;
   }
 
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.fillStyle = grad;
+  // Table bet chip: spacious dark-interior rounded chip/pill with large bold bright denomination
+  const isDim = variant === 'dim';
+  const fontSize = 16;
+  ctx.font = font(fontSize, 700);
+  const tw = Math.ceil(ctx.measureText(value).width);
+  const h = 30;
+  const w = Math.max(h + 4, tw + 18);
+  const x = Math.round(cx - w / 2);
+  const y = Math.round(cy - h / 2);
+
+  rrect(ctx, x, y, w, h, h / 2);
+  ctx.fillStyle = grey(0);
   ctx.fill();
 
-  // Crisp Offsuit outer rim highlight
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius - 0.8, 0, Math.PI * 2);
-  ctx.strokeStyle = grey(isHero ? 15 : isSide ? 8 : isDim ? 6 : 15);
-  ctx.lineWidth = isHero ? 1.8 : 1.2;
+  rrect(ctx, x + 1, y + 1, w - 2, h - 2, h / 2 - 1);
+  ctx.strokeStyle = grey(isDim ? 5 : 14);
+  ctx.lineWidth = isDim ? 1.5 : 2;
   ctx.stroke();
 
-  // Subtle recessed inner bevel ring (hero only)
-  if (isHero) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius - 3.4, 0, Math.PI * 2);
-    ctx.strokeStyle = grey(7);
-    ctx.lineWidth = 0.9;
-    ctx.stroke();
-  }
-
-  // Clean centered regular/medium denomination
-  const fontSize = isHero
-    ? value.length >= 5
-      ? 18
-      : value.length >= 4
-        ? 21
-        : 26
-    : isSide
-      ? value.length >= 3
-        ? 12.5
-        : 15
-      : value.length >= 3
-        ? 10.5
-        : 12;
-
-  ctx.font = font(fontSize, 600);
-  ctx.fillStyle = grey(isSide ? 13 : 0);
+  ctx.fillStyle = grey(isDim ? 7 : 15);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(value, cx, cy + 0.5);
-
   ctx.restore();
 }
 
 export type ActionIcon = 'hit' | 'stand' | 'double' | 'split';
 
-/** Crisp Offsuit-inspired minimalist icons for the circular action buttons. */
+/** Crisp Offsuit-inspired minimalist icons sized for real G2 waveguide legibility. */
 export function drawActionIcon(
   ctx: CanvasRenderingContext2D,
   kind: ActionIcon,
@@ -247,9 +269,8 @@ export function drawActionIcon(
 
   switch (kind) {
     case 'hit': {
-      // Crisp '+' icon (Offsuit Hit)
-      const s = 5.5;
-      ctx.lineWidth = 2;
+      const s = 6;
+      ctx.lineWidth = 2.3;
       ctx.beginPath();
       ctx.moveTo(cx - s, cy);
       ctx.lineTo(cx + s, cy);
@@ -259,14 +280,12 @@ export function drawActionIcon(
       break;
     }
     case 'stand': {
-      // Minimalist open palm / stop hand icon (Offsuit Stand)
-      // 4 fingers
-      ctx.lineWidth = 1.7;
+      ctx.lineWidth = 1.9;
       const fingers = [
-        { x: -3.2, top: -5.2, bot: 0.5 },
-        { x: -1.1, top: -6.4, bot: 0.5 },
-        { x: 1.1, top: -6.0, bot: 0.5 },
-        { x: 3.2, top: -4.4, bot: 0.8 },
+        { x: -3.5, top: -5.6, bot: 0.6 },
+        { x: -1.2, top: -6.8, bot: 0.6 },
+        { x: 1.2, top: -6.4, bot: 0.6 },
+        { x: 3.5, top: -4.8, bot: 0.8 },
       ];
       for (const f of fingers) {
         ctx.beginPath();
@@ -274,51 +293,43 @@ export function drawActionIcon(
         ctx.lineTo(cx + f.x, cy + f.bot);
         ctx.stroke();
       }
-      // Thumb on left
       ctx.beginPath();
-      ctx.moveTo(cx - 5.4, cy - 0.8);
-      ctx.lineTo(cx - 3.4, cy + 2.6);
+      ctx.moveTo(cx - 5.8, cy - 0.8);
+      ctx.lineTo(cx - 3.6, cy + 2.8);
       ctx.stroke();
-      // Rounded palm base
-      rrect(ctx, cx - 4.1, cy - 0.2, 8.2, 6.2, 3);
+      rrect(ctx, cx - 4.4, cy - 0.2, 8.8, 6.6, 3.2);
       ctx.fill();
       break;
     }
     case 'double': {
-      // Double upward chevron (Offsuit Double)
-      ctx.lineWidth = 1.9;
-      for (const dy of [-2.4, 2.2]) {
+      ctx.lineWidth = 2.2;
+      for (const dy of [-2.8, 2.5]) {
         ctx.beginPath();
-        ctx.moveTo(cx - 4.5, cy + dy + 2.6);
-        ctx.lineTo(cx, cy + dy - 2.0);
-        ctx.lineTo(cx + 4.5, cy + dy + 2.6);
+        ctx.moveTo(cx - 5, cy + dy + 2.8);
+        ctx.lineTo(cx, cy + dy - 2.2);
+        ctx.lineTo(cx + 5, cy + dy + 2.8);
         ctx.stroke();
       }
       break;
     }
     case 'split': {
-      // Diverging split arrows (Offsuit Split)
-      ctx.lineWidth = 1.8;
-      // Stem
+      ctx.lineWidth = 2.1;
       ctx.beginPath();
-      ctx.moveTo(cx, cy + 5.5);
+      ctx.moveTo(cx, cy + 6);
       ctx.lineTo(cx, cy + 1);
-      // Left branch
       ctx.moveTo(cx, cy + 1);
-      ctx.lineTo(cx - 4.8, cy - 4.2);
-      // Right branch
-      ctx.moveTo(cx, cy + 1);
-      ctx.lineTo(cx + 4.8, cy - 4.2);
-      ctx.stroke();
-      // Arrowheads
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(cx - 5.2, cy - 1.2);
       ctx.lineTo(cx - 5.2, cy - 4.6);
-      ctx.lineTo(cx - 1.8, cy - 4.6);
-      ctx.moveTo(cx + 5.2, cy - 1.2);
+      ctx.moveTo(cx, cy + 1);
       ctx.lineTo(cx + 5.2, cy - 4.6);
-      ctx.lineTo(cx + 1.8, cy - 4.6);
+      ctx.stroke();
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(cx - 5.6, cy - 1.2);
+      ctx.lineTo(cx - 5.6, cy - 5);
+      ctx.lineTo(cx - 1.8, cy - 5);
+      ctx.moveTo(cx + 5.6, cy - 1.2);
+      ctx.lineTo(cx + 5.6, cy - 5);
+      ctx.lineTo(cx + 1.8, cy - 5);
       ctx.stroke();
       break;
     }
@@ -354,7 +365,7 @@ export function drawChevron(
 ): void {
   ctx.save();
   ctx.strokeStyle = grey(level);
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = 2.2;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.beginPath();

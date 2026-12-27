@@ -8,14 +8,15 @@ import type { Snapshot } from '../../store/game-store';
 import { fallback, tableLayout } from '../layouts';
 import {
   drawActionIcon,
+  drawBetChip,
   drawChevron,
   drawDownPointer,
-  drawOffsuitChip,
   drawSuit,
   font,
   grey,
   hasCanvas2d,
   renderCanvasPng,
+  renderCanvasSplitPng,
   rrect,
   type ActionIcon,
 } from '../raster/canvas-hud';
@@ -48,7 +49,11 @@ function actionItems(s: Snapshot): ActionBtn[] {
     }));
 }
 
-/** Offsuit-inspired pillowy playing card with gentle fan tilt & soft overlap shadow. */
+/**
+ * Offsuit-styled card tuned for real G2 micro-LED waveguides:
+ * pure dark interior + crisp bright rounded frame + large bold bright rank & suit
+ * (zero optical bloom over dark text strokes, crisp separation on overlap).
+ */
 function drawOffsuitCard(
   ctx: CanvasRenderingContext2D,
   value: Card | null,
@@ -58,11 +63,12 @@ function drawOffsuitCard(
   h: number,
   angleDeg: number,
   active: boolean,
+  dealer: boolean,
   hasPrevOverlap: boolean,
   step: number,
   compact: boolean,
 ): void {
-  const r = compact ? 5.5 : Math.round(w * 0.16);
+  const r = compact ? 5.5 : Math.round(w * 0.15);
   const x = -w / 2;
   const y = -h / 2;
 
@@ -70,49 +76,31 @@ function drawOffsuitCard(
   ctx.translate(cx, cy);
   if (angleDeg !== 0) ctx.rotate((angleDeg * Math.PI) / 180);
 
-  // Soft drop-shadow cast onto the card behind
-  if (hasPrevOverlap) {
-    const shW = Math.min(7, Math.max(3.5, step * 0.18));
-    ctx.save();
-    rrect(ctx, x - shW, y + 1, shW + 3, h - 2, r);
-    const sh = ctx.createLinearGradient(x - shW, 0, x + 1, 0);
-    sh.addColorStop(0, 'rgba(0,0,0,0)');
-    sh.addColorStop(0.45, 'rgba(0,0,0,0.55)');
-    sh.addColorStop(0.82, 'rgba(0,0,0,0.92)');
-    sh.addColorStop(1, 'rgba(0,0,0,1)');
-    ctx.fillStyle = sh;
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // Smooth card body: bright when active, muted grey when inactive/lost split
-  const bodyLevel = active ? 15 : 4;
-  rrect(ctx, x, y, w, h, r);
-  ctx.fillStyle = grey(bodyLevel);
+  // Clean dark occlusion cutout behind every overlapping card so edges never collide
+  const pad = hasPrevOverlap ? 2.5 : 1;
+  rrect(ctx, x - pad, y - pad, w + pad * 2, h + pad * 2, r + 1.5);
+  ctx.fillStyle = grey(0);
   ctx.fill();
 
-  // Crisp hairline separation on overlapped active edge
-  if (hasPrevOverlap && active) {
-    ctx.save();
-    rrect(ctx, x - 0.8, y - 0.8, w + 1.6, h + 1.6, r + 0.5);
-    ctx.strokeStyle = grey(0);
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.restore();
-    rrect(ctx, x, y, w, h, r);
-    ctx.fillStyle = grey(bodyLevel);
-    ctx.fill();
-  }
+  // Crisp bright rounded card frame on dark transparent interior
+  const borderLevel = !active ? 5 : dealer ? 13 : 15;
+  const inkLevel = !active ? 7 : 15;
+  const suitLevel = !active ? 6 : dealer ? 14 : 15;
+
+  rrect(ctx, x + 1, y + 1, w - 2, h - 2, r - 0.5);
+  ctx.strokeStyle = grey(borderLevel);
+  ctx.lineWidth = active ? 2 : 1.5;
+  ctx.stroke();
 
   if (value === null) {
-    // Minimalist diagonal-striped card back with generous outer frame
-    const inset = compact ? 3.5 : 5.5;
+    // Offsuit diagonal-striped card back: bright strokes on dark glass (no blinding green slab)
+    const inset = compact ? 4 : 6;
     ctx.save();
     rrect(ctx, x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(2, r - 4));
     ctx.clip();
-    ctx.strokeStyle = grey(0);
-    ctx.lineWidth = compact ? 1.3 : 1.7;
-    const pitch = compact ? 5.5 : 7.4;
+    ctx.strokeStyle = grey(8);
+    ctx.lineWidth = compact ? 1.4 : 1.8;
+    const pitch = compact ? 6 : 8;
     for (let d = -h; d < w + h; d += pitch) {
       ctx.beginPath();
       ctx.moveTo(x + d, y + h);
@@ -126,27 +114,27 @@ function drawOffsuitCard(
 
   const rank = rankOf(value);
   const suit = suitOf(value);
-  const ink = 0;
 
   if (compact) {
     const colX = x + Math.min(w / 2, Math.max(10, step / 2));
-    ctx.font = font(12.5, 500);
-    ctx.fillStyle = grey(ink);
+    ctx.font = font(14, 700);
+    ctx.fillStyle = grey(inkLevel);
     ctx.textAlign = 'center';
-    ctx.fillText(rank, colX, y + 12);
-    drawSuit(ctx, suit, colX, y + h - 11, 5.5, ink);
+    ctx.fillText(rank, colX, y + 13);
+    drawSuit(ctx, suit, colX, y + h - 11, 5.8, suitLevel);
     ctx.restore();
     return;
   }
 
-  const tight = step > 0 && step < 32;
-  const colCenter = x + Math.min(Math.round(w * 0.31), Math.max(12, Math.round(step * 0.45)));
-  const rankSize = tight ? 19 : h >= 80 ? 24 : 20;
+  // Large bold bright rank + suit in the clean Offsuit left column
+  const tight = step > 0 && step < 34;
+  const colCenter = x + Math.min(Math.round(w * 0.34), Math.max(13, Math.round(step * 0.48)));
+  const rankSize = tight ? 20 : h >= 82 ? 27 : 23;
   const rankY = y + Math.round(h * 0.28);
 
   ctx.save();
-  ctx.font = font(rankSize, 500);
-  ctx.fillStyle = grey(ink);
+  ctx.font = font(rankSize, 700);
+  ctx.fillStyle = grey(inkLevel);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if (rank === '10') {
@@ -158,9 +146,9 @@ function drawOffsuitCard(
   }
   ctx.restore();
 
-  const suitR = tight ? 7.2 : h >= 80 ? 9.2 : 7.6;
-  const suitY = y + Math.round(h * 0.74);
-  drawSuit(ctx, suit, colCenter, suitY, suitR, ink);
+  const suitR = tight ? 7.8 : h >= 82 ? 10.5 : 8.8;
+  const suitY = y + Math.round(h * 0.73);
+  drawSuit(ctx, suit, colCenter, suitY, suitR, suitLevel);
 
   ctx.restore();
 }
@@ -174,20 +162,28 @@ function drawTotalLabel(
 ): void {
   ctx.save();
   if (state === 'twentyone') {
-    ctx.font = font(13.5, 600);
-    const tw = ctx.measureText(label).width;
-    const pw = Math.max(28, Math.ceil(tw) + 12);
-    const ph = 22;
-    rrect(ctx, x, Math.round(cy - ph / 2), pw, ph, ph / 2);
-    ctx.fillStyle = grey(15);
-    ctx.fill();
+    // High-contrast bright-on-dark framed pill (pure level 0 interior avoids waveguide haze)
+    ctx.font = font(18, 700);
+    const tw = Math.ceil(ctx.measureText(label).width);
+    const pw = Math.max(36, tw + 16);
+    const ph = 28;
+    const py = Math.round(cy - ph / 2);
+    rrect(ctx, x, py, pw, ph, ph / 2);
     ctx.fillStyle = grey(0);
+    ctx.fill();
+    rrect(ctx, x + 1.2, py + 1.2, pw - 2.4, ph - 2.4, ph / 2 - 1.2);
+    ctx.strokeStyle = grey(15);
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.fillStyle = grey(15);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, x + pw / 2, cy + 0.5);
   } else {
-    const level = state === 'active' ? 13 : state === 'dealer' ? 10 : state === 'bust' ? 7 : 5;
-    ctx.font = font(15, 500);
+    const isSoft = label.includes('/');
+    const size = isSoft ? 17 : state === 'active' ? 20 : 18;
+    const level = state === 'active' ? 15 : state === 'dealer' ? 13 : state === 'bust' ? 9 : 7;
+    ctx.font = font(size, 700);
     ctx.fillStyle = grey(level);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -210,22 +206,23 @@ function drawHandOffsuit(
   const evalRes = evaluate(cards);
   const showSoft = !dealer && playerTurn && evalRes.soft && evalRes.total < 21;
   const scoreText = showSoft ? `${evalRes.total - 10}/${evalRes.total}` : String(evalRes.total);
-  ctx.font = font(15, 500);
-  const scoreW = Math.max(24, Math.ceil(ctx.measureText(scoreText).width) + 10);
-  const scoreGap = 10;
+  const scoreFontSize = showSoft ? 17 : 20;
+  ctx.font = font(scoreFontSize, 700);
+  const scoreW = Math.max(32, Math.ceil(ctx.measureText(scoreText).width) + (evalRes.total === 21 ? 16 : 6));
+  const scoreGap = 9;
 
-  const cardW = compact ? 33 : dealer ? 52 : split ? 54 : 62;
-  const cardH = compact ? 41 : dealer ? 72 : split ? 76 : 86;
+  const cardW = compact ? 33 : dealer ? 56 : split ? 56 : 66;
+  const cardH = compact ? 41 : dealer ? 76 : split ? 78 : 88;
   const rows = compact ? 2 : 1;
   const count = Math.ceil(n / rows);
 
-  const availCards = w - scoreW - scoreGap - 14;
-  const idealStep = Math.round(cardW * 0.66);
-  const step = count > 1 ? Math.min(idealStep, Math.max(19, Math.floor((availCards - cardW) / (count - 1)))) : 0;
+  const availCards = w - scoreW - scoreGap - 10;
+  const idealStep = Math.round(cardW * 0.68);
+  const step = count > 1 ? Math.min(idealStep, Math.max(20, Math.floor((availCards - cardW) / (count - 1)))) : 0;
   const cardsWidth = cardW + (count - 1) * step;
   const groupWidth = cardsWidth + scoreGap + scoreW;
-  const left = Math.max(8, Math.round((w - groupWidth) / 2));
-  const top = dealer ? (compact ? 2 : 8) : compact ? 38 : split ? 48 : 44;
+  const left = Math.max(6, Math.round((w - groupWidth) / 2));
+  const top = dealer ? (compact ? 2 : 7) : compact ? 38 : split ? 47 : 42;
 
   values.forEach((c, i) => {
     const row = Math.floor(i / count);
@@ -237,11 +234,11 @@ function drawHandOffsuit(
         ? 0
         : count === 2
           ? col === 0
-            ? -2.2
-            : 2.2
-          : ((col / (count - 1)) * 2 - 1) * 2.8;
-    const arcDrop = compact || count <= 2 ? 0 : Math.abs((col / (count - 1)) * 2 - 1) * 1.5;
-    drawOffsuitCard(ctx, c, cx, cy + arcDrop, cardW, cardH, angle, active, col > 0, step, compact);
+            ? -2.0
+            : 2.0
+          : ((col / (count - 1)) * 2 - 1) * 2.4;
+    const arcDrop = compact || count <= 2 ? 0 : Math.abs((col / (count - 1)) * 2 - 1) * 1.4;
+    drawOffsuitCard(ctx, c, cx, cy + arcDrop, cardW, cardH, angle, active, dealer, col > 0, step, compact);
   });
 
   const scoreState = !active
@@ -257,21 +254,30 @@ function drawHandOffsuit(
   drawTotalLabel(ctx, scoreText, left + cardsWidth + scoreGap, top + Math.round((cardH * rows) / 2), scoreState);
 
   if (!dealer && split && playerTurn && active) {
-    const barW = Math.min(72, cardsWidth - 6);
+    const barW = Math.min(76, cardsWidth - 4);
     const barX = Math.round(left + (cardsWidth - barW) / 2);
-    rrect(ctx, barX, 134, barW, 2.5, 1.25);
-    ctx.fillStyle = grey(12);
+    rrect(ctx, barX, 133, barW, 3, 1.5);
+    ctx.fillStyle = grey(15);
     ctx.fill();
   }
 }
 
+/**
+ * High-legibility G2 action bar:
+ * - Non-split renders onto a wide 544×52 bar (2 seamless 272×52 tiles) so all 4 Spanish actions
+ *   fit at bold 17px text + icon with generous padding.
+ * - Split renders onto 288×52 (at most 3 actions) at bold 15.5px text.
+ * - Selected button uses a thick glowing 3px border + subtle dark-green fill + bright 15 text
+ *   (bright-on-dark avoids waveguide bloom completely).
+ */
 function drawButtonsOffsuit(ctx: CanvasRenderingContext2D, w: number, h: number, s: Snapshot): void {
   const r = s.game.round;
   const bets = affordable(s.game.balance);
+  const wide = w > 300;
 
   if (!r) {
-    ctx.font = font(12.5, 400);
-    ctx.fillStyle = grey(8);
+    ctx.font = font(15, 600);
+    ctx.fillStyle = grey(11);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const hint = bets.length
@@ -281,39 +287,45 @@ function drawButtonsOffsuit(ctx: CanvasRenderingContext2D, w: number, h: number,
       : s.lang === 'es'
         ? 'Toca para recargar'
         : 'Tap to refill';
-    ctx.fillText(hint, w / 2, h / 2 + 2);
+    ctx.fillText(hint, w / 2, h / 2);
     return;
   }
 
   const items = actionItems(s);
   if (!items.length) {
-    ctx.font = font(13, 400);
-    ctx.fillStyle = grey(8);
+    ctx.font = font(15, 600);
+    ctx.fillStyle = grey(10);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(s.lang === 'es' ? 'Turno del crupier...' : 'Dealer playing...', w / 2, h / 2);
     return;
   }
 
+  // Single action (settled Deal · bet or Refill)
   if (items.length === 1 && !items[0].icon) {
     const label = items[0].label;
     const canChangeBet = s.options.includes('deal') && bets.length > 1;
-    ctx.font = font(13.5, 600);
+    ctx.font = font(17, 700);
     const tw = Math.ceil(ctx.measureText(label).width);
-    const pw = Math.min(180, Math.max(108, tw + 38));
-    const ph = 34;
+    const pw = Math.min(230, Math.max(146, tw + 44));
+    const ph = 42;
     const x = Math.round((w - pw) / 2);
     const y = Math.round((h - ph) / 2);
 
     if (canChangeBet) {
-      drawChevron(ctx, x - 14, h / 2, -1, 5, 8);
-      drawChevron(ctx, x + pw + 14, h / 2, 1, 5, 8);
+      drawChevron(ctx, x - 18, h / 2, -1, 6, 11);
+      drawChevron(ctx, x + pw + 18, h / 2, 1, 6, 11);
     }
 
     rrect(ctx, x, y, pw, ph, ph / 2);
-    ctx.fillStyle = grey(15);
-    ctx.fill();
     ctx.fillStyle = grey(0);
+    ctx.fill();
+    rrect(ctx, x + 1.75, y + 1.75, pw - 3.5, ph - 3.5, ph / 2 - 1.75);
+    ctx.strokeStyle = grey(15);
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+
+    ctx.fillStyle = grey(15);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, w / 2, h / 2 + 0.5);
@@ -321,16 +333,20 @@ function drawButtonsOffsuit(ctx: CanvasRenderingContext2D, w: number, h: number,
   }
 
   const n = items.length;
-  const labelSize = n >= 4 ? 10.5 : 11.5;
-  ctx.font = font(labelSize, 500);
-  const gap = n >= 4 ? 5 : 12;
-  const btnH = 48;
+  const showInlineIcon = wide;
+  const labelSize = wide ? 16.5 : n >= 3 ? 15 : 16.5;
+  ctx.font = font(labelSize, 700);
+
+  const gap = wide ? 10 : n >= 3 ? 6 : 12;
+  const btnH = 44;
   const y = Math.round((h - btnH) / 2);
-  const rad = n >= 4 ? 18 : 22;
+  const rad = btnH / 2;
+  const iconSlot = showInlineIcon ? 19 : 0;
 
   const widths = items.map((item) => {
     const tw = Math.ceil(ctx.measureText(item.label).width);
-    return n >= 4 ? Math.max(60, tw + 18) : Math.max(68, tw + 26);
+    const extra = showInlineIcon && item.icon ? iconSlot : 0;
+    return wide ? Math.max(106, tw + extra + 28) : Math.max(76, tw + 20);
   });
 
   const totalGaps = gap * (n - 1);
@@ -347,27 +363,34 @@ function drawButtonsOffsuit(ctx: CanvasRenderingContext2D, w: number, h: number,
     const selected = i === s.selected;
 
     rrect(ctx, x, y, bw, btnH, rad);
-    if (selected) {
-      ctx.fillStyle = grey(15);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = grey(0);
-      ctx.fill();
-      rrect(ctx, x + 0.75, y + 0.75, bw - 1.5, btnH - 1.5, rad - 0.5);
-      ctx.strokeStyle = grey(7);
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    }
+    ctx.fillStyle = grey(0);
+    ctx.fill();
 
-    const cx = x + bw / 2;
-    if (item.icon) {
-      drawActionIcon(ctx, item.icon, cx, y + 15.5, selected ? 0 : 14);
+    const inset = selected ? 1.75 : 0.7;
+    rrect(ctx, x + inset, y + inset, bw - inset * 2, btnH - inset * 2, rad - inset);
+    ctx.strokeStyle = grey(selected ? 15 : 4);
+    ctx.lineWidth = selected ? 3.4 : 1.1;
+    ctx.stroke();
+
+    const ink = selected ? 15 : 6;
+    ctx.font = font(labelSize, selected ? 700 : 500);
+    const tw = Math.ceil(ctx.measureText(item.label).width);
+    const cy = y + btnH / 2 + 0.5;
+
+    if (showInlineIcon && item.icon) {
+      const contentW = iconSlot + tw;
+      const startX = x + Math.round((bw - contentW) / 2);
+      drawActionIcon(ctx, item.icon, startX + 6, y + btnH / 2, ink);
+      ctx.fillStyle = grey(ink);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.label, startX + iconSlot, cy);
+    } else {
+      ctx.fillStyle = grey(ink);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.label, x + bw / 2, cy);
     }
-    ctx.font = font(labelSize, selected ? 600 : 500);
-    ctx.fillStyle = grey(selected ? 0 : 13);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(item.label, cx, y + 33.5);
 
     x += bw + gap;
   });
@@ -384,12 +407,12 @@ function drawBettingHeaderOffsuit(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if (broke) {
-    ctx.font = font(26, 400);
+    ctx.font = font(26, 600);
     ctx.fillText(lang === 'es' ? 'Recarga' : 'Free', w / 2, h * 0.34);
     ctx.fillText(lang === 'es' ? 'gratuita' : 'refill', w / 2, h * 0.72);
     return;
   }
-  ctx.font = font(27, 400);
+  ctx.font = font(27, 600);
   if (lang === 'es') {
     ctx.fillText('Elige', w / 2, h * 0.32);
     ctx.fillText('tu apuesta', w / 2, h * 0.72);
@@ -408,39 +431,39 @@ function drawBetTrayOffsuit(
   lang: 'en' | 'es',
 ): void {
   ctx.save();
-  rrect(ctx, 4.5, 8.5, w - 9, h + 30, 34);
-  ctx.strokeStyle = grey(4);
-  ctx.lineWidth = 1.2;
+  rrect(ctx, 4.5, 6.5, w - 9, h + 30, 34);
+  ctx.strokeStyle = grey(5);
+  ctx.lineWidth = 1.4;
   ctx.stroke();
   ctx.restore();
 
-  const cy = bets.length ? 84 : 76;
+  const cy = bets.length ? 83 : 76;
   if (!bets.length) {
-    drawOffsuitChip(ctx, '+' + number(1000, lang), w / 2, cy, 41, 'hero');
+    drawBetChip(ctx, '+' + number(1000, lang), w / 2, cy, 'hero');
     return;
   }
 
-  drawDownPointer(ctx, w / 2, 24, 5.5, 15);
+  drawDownPointer(ctx, w / 2, 22, 6, 15);
 
   const pos = bets.findIndex((b) => b === bet);
   const sideOffsets = bets.length > 2 ? [-1, 1] : bets.length === 2 ? [1] : [];
   for (const delta of sideOffsets) {
     const val = bets[(pos + delta + bets.length) % bets.length];
-    drawOffsuitChip(ctx, String(val), w / 2 + delta * 90, cy, 24, 'side');
+    drawBetChip(ctx, String(val), w / 2 + delta * 92, cy, 'side');
   }
 
-  drawOffsuitChip(ctx, String(bet), w / 2, cy, 39, 'hero');
+  drawBetChip(ctx, String(bet), w / 2, cy, 'hero');
 }
 
 // Headless g2-kit Framebuffer fallback (used when Canvas 2D is unavailable, e.g. Node unit tests).
 function drawButtonsFb(f: Framebuffer, s: Snapshot) {
   const choices = actionItems(s).map((b) => b.label);
   if (!choices.length) {
-    caption(f, labels(s.lang).dealer + ' ...', 144, 18, 9);
+    caption(f, labels(s.lang).dealer + ' ...', Math.floor(f.width / 2), 18, 9);
     return;
   }
   const widths = choices.map((c) => textWidth(c, font8x12));
-  const spare = Math.min(76, Math.floor((284 - widths.reduce((a, b) => a + b, 0)) / choices.length) - 5);
+  const spare = Math.min(76, Math.floor((f.width - 4 - widths.reduce((a, b) => a + b, 0)) / choices.length) - 5);
   let x = Math.floor((f.width - widths.reduce((a, b) => a + b + spare + 5, 0) + 5) / 2);
   choices.forEach((label, i) => {
     const w = widths[i] + spare;
@@ -449,6 +472,17 @@ function drawButtonsFb(f: Framebuffer, s: Snapshot) {
     caption(f, label, x + Math.floor(w / 2), 20, selected ? 0 : 12);
     x += w + 5;
   });
+}
+
+function sliceFramebuffer(f: Framebuffer, tileW: number): [number[], number[]] {
+  const left = new Uint8Array(tileW * f.height);
+  const right = new Uint8Array(tileW * f.height);
+  for (let y = 0; y < f.height; y++) {
+    const row = y * f.width;
+    left.set(f.data.subarray(row, row + tileW), y * tileW);
+    right.set(f.data.subarray(row + tileW, row + tileW * 2), y * tileW);
+  }
+  return [encodeGreyPng(left, tileW, f.height), encodeGreyPng(right, tileW, f.height)];
 }
 
 function drawBetChipFb(f: Framebuffer, bet: number) {
@@ -488,7 +522,7 @@ function formatNote(s: Snapshot): { lines: string[]; color: TextColor } {
   if (!s.saved) return { lines: lang === 'es' ? ['Error al', 'guardar'] : ['Save', 'failed'], color: 4 };
   if (!r) return { lines: [], color: 2 };
   if (r.phase === 'player') {
-    if (r.hands.length === 2) return { lines: [`${t.hand} ${r.active + 1} / 2`], color: 3 };
+    if (r.hands.length === 2) return { lines: [`${t.hand} ${r.active + 1} / 2`], color: 4 };
     return { lines: [], color: 2 };
   }
   if (r.phase === 'dealer') return { lines: [], color: 2 };
@@ -498,13 +532,14 @@ function formatNote(s: Snapshot): { lines: string[]; color: TextColor } {
     return { lines: [t.blackjack, delta].filter(Boolean), color: 4 };
   }
   if (net > 0) return { lines: [t.won, delta], color: 4 };
-  if (net < 0) return { lines: [t.loss, delta], color: 2 };
+  if (net < 0) return { lines: [t.loss, delta], color: 3 };
   return { lines: [t.push], color: 3 };
 }
 
 // Cache only the latest drawing per slot. The session separately deduplicates BLE sends.
 export function createView() {
   const cache = new Map<string, { key: string; bytes: number[] }>();
+  const splitBarCache = new Map<string, { key: string; pair: [number[], number[]] }>();
   return function render(s: Snapshot, textOnly = false): HudRenderState {
     if (textOnly || !s.connected) return textTable(s);
     const { game: g, lang } = s;
@@ -571,9 +606,8 @@ export function createView() {
           i ? 'second' : 'first',
           [hand, active, r.phase, split],
           (ctx, w) => {
-            const chipY = 19;
-            const chipR = hand.stake >= 100 ? 15.5 : 14;
-            drawOffsuitChip(ctx, String(hand.stake), w / 2, chipY, chipR, active ? 'table' : 'dim');
+            const chipY = 18;
+            drawBetChip(ctx, String(hand.stake), w / 2, chipY, active ? 'table' : 'dim');
 
             if (hand.outcome && split) {
               const sym =
@@ -582,11 +616,12 @@ export function createView() {
                   : hand.outcome === 'loss'
                     ? `-${hand.stake}`
                     : '=';
-              ctx.font = font(12, 600);
-              ctx.fillStyle = grey(hand.outcome === 'loss' ? 6 : 14);
+              ctx.font = font(15, 700);
+              const chipW = Math.max(34, Math.ceil(ctx.measureText(String(hand.stake)).width) + 18);
+              ctx.fillStyle = grey(hand.outcome === 'loss' ? 8 : 15);
               ctx.textAlign = 'left';
               ctx.textBaseline = 'middle';
-              ctx.fillText(sym, w / 2 + chipR + 8, chipY + 0.5);
+              ctx.fillText(sym, w / 2 + Math.ceil(chipW / 2) + 8, chipY + 0.5);
             }
 
             drawHandOffsuit(ctx, w, hand.cards, {
@@ -632,12 +667,33 @@ export function createView() {
       );
     }
 
-    paint(
-      'buttons',
-      [actionItems(s), s.selected, r?.phase ?? 'bet', bets.length],
-      (ctx, w, h) => drawButtonsOffsuit(ctx, w, h, s),
-      (f) => drawButtonsFb(f, s),
-    );
+    const btnParts = [actionItems(s), s.selected, r?.phase ?? 'bet', bets.length];
+    if (split) {
+      paint(
+        'buttons',
+        btnParts,
+        (ctx, w, h) => drawButtonsOffsuit(ctx, w, h, s),
+        (f) => drawButtonsFb(f, s),
+      );
+    } else {
+      // Wide 544×52 bar split cleanly across two 272×52 tiles for large 17px bold buttons on real G2.
+      const d = layout.image.find((i) => i.containerName === 'buttons')!;
+      const key = JSON.stringify([useCanvas ? 'c2d-w' : 'fb-w', d.width, d.height, lang, ...btnParts]);
+      let item = splitBarCache.get('wide');
+      if (item?.key !== key) {
+        const pair: [number[], number[]] = useCanvas
+          ? renderCanvasSplitPng(d.width, d.height, (ctx, w, h) => drawButtonsOffsuit(ctx, w, h, s))
+          : (() => {
+              const f = new Framebuffer(d.width * 2, d.height);
+              drawButtonsFb(f, s);
+              return sliceFramebuffer(f, d.width);
+            })();
+        item = { key, pair };
+        splitBarCache.set('wide', item);
+      }
+      images.buttons = item.pair[0];
+      images.buttons2 = item.pair[1];
+    }
 
     const noteInfo = formatNote(s);
 
@@ -646,16 +702,18 @@ export function createView() {
       variant: r?.phase ?? (bets.length ? 'betting' : 'refill'),
       layout,
       images,
-      imagePriority: ['buttons', r?.active ? 'second' : 'first', 'dealer'],
+      imagePriority: split
+        ? ['buttons', r?.active ? 'second' : 'first', 'dealer']
+        : ['buttons', 'buttons2', 'first', 'dealer'],
       textContents: {
         balance: number(g.balance, lang),
         note: noteInfo.lines.map((l) => rightAlign(l, 126)).join('\n'),
         badge: r?.phase === 'settled' && !bets.length ? fitLine(t.broke, 126) : '',
       },
       textColors: {
-        balance: 3,
+        balance: 4,
         note: noteInfo.color,
-        badge: 2,
+        badge: 3,
       },
     };
   };

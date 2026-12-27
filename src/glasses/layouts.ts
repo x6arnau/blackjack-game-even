@@ -41,11 +41,18 @@ export function tableLayout(split: boolean): LayoutDescriptor {
       text(4, 'badge', 10, 82, 128, 56),
     ],
     image: [
-      tile(5, 'dealer', 144, 2, 288, 88),
+      tile(5, 'dealer', 144, 2, 288, 90),
       ...(split
-        ? [tile(6, 'first', 16, 90, 266, 142), tile(7, 'second', 294, 90, 266, 142)]
-        : [tile(6, 'first', 144, 90, 288, 142)]),
-      tile(8, 'buttons', 144, 232, 288, 54),
+        ? [
+            tile(6, 'first', 16, 92, 266, 140),
+            tile(7, 'second', 294, 92, 266, 140),
+            tile(8, 'buttons', 144, 234, 288, 52),
+          ]
+        : [
+            tile(6, 'first', 144, 92, 288, 140),
+            tile(7, 'buttons', 16, 234, 272, 52),
+            tile(8, 'buttons2', 288, 234, 272, 52),
+          ]),
     ],
   };
 }
